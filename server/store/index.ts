@@ -118,6 +118,19 @@ export async function ensureSeeded(target: Store = getStore(), options: SeedOpti
 
 export async function bootstrapStore(): Promise<Store> {
   const target = getStore();
+  const explicitMemory = (process.env.DATA_STORE ?? '').trim().toLowerCase() === 'memory';
+
+  // A production deployment without a database is a configuration error, not an
+  // empty restaurant: the process-local store is empty and dies with the lambda,
+  // so the API would answer 200 with `[]` and the UI would look broken. Fail loudly
+  // instead — server/vercel.ts turns this into a JSON 503 the client renders nicely.
+  if (env.isProd && target.kind === 'memory' && !explicitMemory) {
+    throw new Error(
+      'DATABASE_URL is not set. Add it to the deployment environment and run `npm run db:seed -- --force` once, ' +
+        'or set DATA_STORE=memory explicitly for a throwaway demo deployment.',
+    );
+  }
+
   await target.init();
 
   if (!env.enableDemoSeed) {

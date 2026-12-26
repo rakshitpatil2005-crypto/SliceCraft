@@ -3158,6 +3158,12 @@ async function ensureSeeded(target = getStore(), options = {}) {
 }
 async function bootstrapStore() {
   const target = getStore();
+  const explicitMemory = (process.env.DATA_STORE ?? "").trim().toLowerCase() === "memory";
+  if (env.isProd && target.kind === "memory" && !explicitMemory) {
+    throw new Error(
+      "DATABASE_URL is not set. Add it to the deployment environment and run `npm run db:seed -- --force` once, or set DATA_STORE=memory explicitly for a throwaway demo deployment."
+    );
+  }
   await target.init();
   if (!env.enableDemoSeed) {
     logger.info("seed disabled", { store: target.kind, reason: "SEED_ON_START" });

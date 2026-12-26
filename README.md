@@ -443,10 +443,19 @@ The menu comes from the database. On a brand-new Neon branch either run `SEED_ON
 (or `npm run db:seed` against Neon) and then set it back to `false`; `GET /api/menu` returning `"items": []` means
 the store was never seeded.
 
+**Every `/api/*` request answers `503 SERVER_NOT_READY` in production**
+
+That is deliberate. The in-memory store is process-local: it is empty on every cold start and two lambda instances
+never see the same users, so a production deploy that silently used it would show an empty menu and lose sessions
+mid-checkout. `bootstrapStore()` therefore refuses to boot in production without `DATABASE_URL`, and
+`server/vercel.ts` turns the failure into JSON that the client renders as "The SliceCraft kitchen is starting up…".
+Fix: set `DATABASE_URL` (and `JWT_SECRET`), seed once, redeploy. `DATA_STORE=memory` opts out explicitly — fine for a
+throwaway demo deployment, never for the real one.
+
 ## Tests and what has been verified
 
 ```text
-npm test             →  143 passed  (14 files; 4 Postgres cases skipped by design)
+npm test             →  147 passed  (16 files; 4 Postgres cases skipped by design)
 npm run test:pg      →  4 passed    (incl. re-seed idempotency against real SQL)
 npm run typecheck    →  clean (client, server, shared, tests, and the Playwright specs)
 npm run build        →  clean production build + service worker
@@ -464,6 +473,7 @@ npm run test:e2e     →  14 passed   (10 journeys on desktop Chrome + 4 role lo
 | Screens | `tests/client/pages.test.tsx` | renders all 12 screens against the real DTO contract (type-checked fixtures) inside jsdom |
 | Stores | `tests/client/stores.test.ts` | cart merge/clamp/payload, UI theme + cart pulse, toasts |
 | Motion guards | `tests/client/motion.test.tsx` | confetti no-ops without a 2D canvas (regression test for a CI-only uncaught timer error) instead of throwing, and still fires when a context exists |
+| Boot | `tests/server/bootstrap.test.ts` | production refuses to start on an unseeded process-local store, `DATA_STORE=memory` still opts in, development falls back and seeds |
 | Seeding | `tests/server/seedIdempotency.test.ts` | re-seeding never duplicates rows, keeps admin edits (price, availability, stock, coupon pause, roles, loyalty) and only rotates password hashes with `force` |
 | Credentials | `tests/server/seedCredentials.test.ts` | development defaults, production staff passwords from the environment, refusal when one is missing (naming every variable), rejection of public/short passwords, random unusable password for the second demo customer |
 | CI contract | `tests/ci/workflow.test.ts` | the Playwright step is `continue-on-error` **and** a later step re-fails the job; annotations/artifacts run with `if: always()`; the bundle scan runs after the build |

@@ -8,7 +8,7 @@ Last full verification run:
 ```
 npm run typecheck   ✅ 0 errors (client, server, shared, tests, e2e)
 npm run build       ✅ built in ~8s (PWA precache 73 entries)
-npm test            ✅ 143 passed | 4 skipped (Postgres suite runs separately)
+npm test            ✅ 147 passed | 4 skipped (Postgres suite runs separately)
 npm run smoke:api   ✅ api/index.js loads with plain Node: health → menu → signup → sign-in → order
 npm run test:pg     ✅ 4 passed (incl. re-seed idempotency) against PGlite and real PostgreSQL 16
 npm run check:bundle ✅ no private demo password in dist/
@@ -106,6 +106,8 @@ manual API flow     ✅ order → pay → kitchen → rider PIN → delivered �
 - [x] Seeding is insert-only (verified on the memory store and on real PostgreSQL); `--force` refreshes
       definitions only, and `SEED_ON_START` is opt-in in production
 - [x] `vercel.json` (Vite build, CommonJS API function, SPA rewrites, cache headers, `--include=dev` install)
+- [x] Production refuses to boot on an empty in-memory store (JSON 503 instead of an empty menu); covered by
+      `tests/server/bootstrap.test.ts`
 - [x] Vercel function shipped as a committed CommonJS `api/index.js` (no `"type": "module"` flip needed), kept in
       sync by `npm run check:api` in CI, and proven by `tests/deploy/apiFunction.test.ts`, which loads it with plain
       Node and serves real requests
