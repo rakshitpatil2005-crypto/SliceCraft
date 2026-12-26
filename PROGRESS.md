@@ -8,7 +8,7 @@ Last full verification run:
 ```
 npm run typecheck   ✅ 0 errors (client, server, shared, tests, e2e)
 npm run build       ✅ built in ~8s (PWA precache 73 entries)
-npm test            ✅ 106 passed | 3 skipped (Postgres suite runs separately)
+npm test            ✅ 109 passed | 3 skipped (Postgres suite runs separately)
 npm run test:pg     ✅ 3 passed against PostgreSQL 16.2 and against PGlite
 manual API flow     ✅ order → pay → kitchen → rider PIN → delivered → rating → loyalty, via the Vite proxy
 ```
@@ -84,7 +84,7 @@ manual API flow     ✅ order → pay → kitchen → rider PIN → delivered �
 
 ## 8. Tests
 
-- [x] 106 tests: pricing, rules, auth, 35 API flow cases, stores, components, all screens
+- [x] 109 tests: pricing, rules, auth, 35 API flow cases, stores, motion guards, components, all screens
 - [x] 3 PostgreSQL integration tests (migrations, seed, full flow, stock restore) — PGlite and real PG 16.2
 - [x] Type-checked Playwright specs for customer + kitchen + rider + admin journeys
 - [~] Playwright execution: never run (no browser in this sandbox). CI job provided.

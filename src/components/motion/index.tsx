@@ -225,17 +225,45 @@ export function flyToCart(source: HTMLElement | null, imageSrc?: string, label?:
 
 /* ---------------------------------------------------------------- Confetti */
 
+let confettiSupported: boolean | null = null;
+
+/**
+ * canvas-confetti draws into a 2D context and animates with requestAnimationFrame.
+ * SSR, jsdom, privacy-hardened browsers and low-memory devices can hand back a null
+ * context, which makes the animation frame throw on `clearRect`. Probe once and let
+ * the celebration degrade to a no-op instead of an uncaught exception.
+ */
+function canUseConfetti(): boolean {
+  if (confettiSupported !== null) return confettiSupported;
+  confettiSupported = false;
+  if (typeof document === 'undefined') return confettiSupported;
+  try {
+    const canvas = document.createElement('canvas');
+    confettiSupported = Boolean(canvas.getContext?.('2d'));
+  } catch {
+    confettiSupported = false;
+  }
+  return confettiSupported;
+}
+
 export function burstConfetti(options?: { rain?: boolean }) {
   if (typeof window === 'undefined') return;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  if (!canUseConfetti()) return;
+
   const colors = ['#E04E28', '#F5A623', '#3F7A4A', '#F6F2EB', '#FF6B3D'];
-  confetti({ particleCount: 90, spread: 72, origin: { y: 0.68 }, colors, scalar: 0.95 });
-  window.setTimeout(() => confetti({ particleCount: 55, spread: 100, origin: { x: 0.25, y: 0.5 }, colors }), 180);
-  window.setTimeout(() => confetti({ particleCount: 55, spread: 100, origin: { x: 0.75, y: 0.5 }, colors }), 260);
+  const fire = (config: Parameters<typeof confetti>[0]) => {
+    if (canUseConfetti()) confetti(config);
+  };
+
+  fire({ particleCount: 90, spread: 72, origin: { y: 0.68 }, colors, scalar: 0.95 });
+  window.setTimeout(() => fire({ particleCount: 55, spread: 100, origin: { x: 0.25, y: 0.5 }, colors }), 180);
+  window.setTimeout(() => fire({ particleCount: 55, spread: 100, origin: { x: 0.75, y: 0.5 }, colors }), 260);
+
   if (options?.rain) {
     const end = Date.now() + 1200;
     const frame = () => {
-      confetti({ particleCount: 4, spread: 60, startVelocity: 24, origin: { x: Math.random(), y: -0.1 }, colors });
+      fire({ particleCount: 4, spread: 60, startVelocity: 24, origin: { x: Math.random(), y: -0.1 }, colors });
       if (Date.now() < end) requestAnimationFrame(frame);
     };
     frame();

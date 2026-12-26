@@ -161,7 +161,7 @@ Useful scripts:
 | `npm run dev` | API + Vite together |
 | `npm run build` | `tsc --noEmit` then the production bundle + service worker |
 | `npm start` | API only (no hot reload) |
-| `npm test` | 106 unit / API / component tests |
+| `npm test` | 109 unit / API / component tests |
 | `npm run test:pg` | PostgreSQL integration suite (PGlite over TCP, or `TEST_DATABASE_URL`) |
 | `npm run test:e2e` | Playwright journeys (needs `npx playwright install chromium`) |
 | `npm run db:migrate` / `db:seed` / `db:reset` | Schema and demo data |
@@ -346,7 +346,7 @@ All errors share the shape `{ "error": { "code": "...", "message": "...", "detai
 ## Tests and what has been verified
 
 ```text
-npm test           →  106 passed  (7 files; 3 Postgres cases skipped by design)
+npm test           →  109 passed  (8 files; 3 Postgres cases skipped by design)
 npm run test:pg    →  3 passed    (real PostgreSQL execution of migrations + SQL layer)
 npm run typecheck  →  clean (client, server, shared, tests, and the Playwright specs)
 npm run build      →  clean production build + service worker
@@ -361,6 +361,7 @@ npm run build      →  clean production build + service worker
 | Components | `tests/client/render.test.tsx` | MenuCard, Login validation and server errors, demo logins, NotFound, Track |
 | Screens | `tests/client/pages.test.tsx` | renders all 12 screens against the real DTO contract (type-checked fixtures) inside jsdom |
 | Stores | `tests/client/stores.test.ts` | cart merge/clamp/payload, UI theme + cart pulse, toasts |
+| Motion guards | `tests/client/motion.test.tsx` | confetti no-ops without a 2D canvas (regression test for a CI-only uncaught timer error) instead of throwing, and still fires when a context exists |
 | Postgres | `tests/server/postgres.test.ts` | applies `prisma/migrations` to a real server, seeds, runs a full order → payment → kitchen → rider → delivery, asserts the payments table stays at one row for an idempotent replay, and checks cancellation restores stock |
 
 `npm run test:pg` needs no database: it boots **PGlite** (PostgreSQL compiled to WASM) behind a TCP socket and

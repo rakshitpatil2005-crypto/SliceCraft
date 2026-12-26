@@ -6,3 +6,11 @@ process.env.LOG_LEVEL = 'silent';
 delete process.env.RAZORPAY_KEY_ID;
 delete process.env.RAZORPAY_KEY_SECRET;
 delete process.env.RAZORPAY_WEBHOOK_SECRET;
+
+// jsdom ships no canvas backend, so every 2D/WebGL probe would emit a jsdom
+// "Not implemented" error to stderr. Return null explicitly instead: components
+// must cope with a missing context (see canUseConfetti and useWebGL), and the
+// confetti/3D behaviour they guard is covered by dedicated tests.
+if (typeof window !== 'undefined' && typeof HTMLCanvasElement !== 'undefined') {
+  HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
+}
