@@ -22,16 +22,20 @@ async function rolePage(browser: Browser, role: DemoRole) {
 
 /** Places a COD delivery order as the customer and returns its code and delivery PIN. */
 async function seedOrder(customerPage: Page) {
+  // relative fetch() only resolves once the page has a document URL
+  await customerPage.goto('/menu');
   return customerPage.evaluate(async () => {
+    const origin = location.origin;
+    const url = (path: string) => `${origin}${path}`;
     const headers = { 'Content-Type': 'application/json' };
-    const menu = await fetch('/api/menu?pageSize=48', { headers }).then((response) => response.json());
+    const menu = await fetch(url('/api/menu?pageSize=48'), { headers }).then((response) => response.json());
     const pizza = menu.items.find((item: { slug: string }) => item.slug === 'pepperoni-craft');
-    const slots = await fetch('/api/slots', { headers }).then((response) => response.json());
+    const slots = await fetch(url('/api/slots'), { headers }).then((response) => response.json());
     const slot = slots.items.find((candidate: { available: boolean }) => candidate.available);
 
-    let addresses = await fetch('/api/addresses', { headers }).then((response) => response.json());
+    let addresses = await fetch(url('/api/addresses'), { headers }).then((response) => response.json());
     if (!addresses.items.length) {
-      await fetch('/api/addresses', {
+      await fetch(url('/api/addresses'), {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -46,10 +50,10 @@ async function seedOrder(customerPage: Page) {
           landmark: 'Metro',
         }),
       });
-      addresses = await fetch('/api/addresses', { headers }).then((response) => response.json());
+      addresses = await fetch(url('/api/addresses'), { headers }).then((response) => response.json());
     }
 
-    const response = await fetch('/api/orders', {
+    const response = await fetch(url('/api/orders'), {
       method: 'POST',
       headers,
       body: JSON.stringify({

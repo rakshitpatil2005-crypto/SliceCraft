@@ -40,6 +40,7 @@ async function chooseDeliveryAndAddress(page: Page) {
 
   if (noSavedAddress) {
     await clickVisible(page, /add new|add your first address/i);
+    await page.getByLabel('Label', { exact: true }).fill('Home');
     await page.getByLabel('Receiver name').fill('Aarav Sharma');
     await page.getByLabel('Phone').fill('9876543210');
     await page.getByLabel('House / flat no.').fill('402, Sunrise Residency');
@@ -48,7 +49,7 @@ async function chooseDeliveryAndAddress(page: Page) {
     await page.getByLabel('City').fill('Bengaluru');
     await page.getByLabel('Pincode').fill('560038');
     await page.getByLabel(/landmark/i).fill('Opposite metro');
-    await clickVisible(page, /save address/i);
+    await clickVisible(page, /save & use this address/i);
     await expect(page.getByText(/no saved addresses yet/i)).toBeHidden();
   }
 }
