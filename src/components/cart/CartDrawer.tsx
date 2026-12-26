@@ -1,4 +1,5 @@
-import { useNavigate } from 'react-router-dom';
+import { useEffect } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, ShoppingBag, Trash2 } from 'lucide-react';
 import { DELIVERY_FEE, FREE_DELIVERY_THRESHOLD } from '@shared/constants';
@@ -21,6 +22,13 @@ export function CartDrawer() {
   const subtotal = useCartSubtotal();
   const { data } = useMe();
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Any navigation closes the drawer, including a push to the path we are already on
+  // (react-router mints a new `key`), so "Go to checkout" can never leave it open.
+  useEffect(() => {
+    setOpen(false);
+  }, [location.key, setOpen]);
 
   const gap = Math.max(0, FREE_DELIVERY_THRESHOLD - subtotal);
   const estimatedDelivery = subtotal === 0 ? 0 : gap > 0 ? DELIVERY_FEE : 0;

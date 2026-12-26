@@ -1,9 +1,9 @@
-import { Component, Suspense, lazy, type ErrorInfo, type ReactNode } from 'react';
+import { Component, lazy, type ErrorInfo, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { queryClient } from '@/lib/query';
 import { Layout } from '@/components/layout/Layout';
-import { PageLoader, ErrorState } from '@/components/ui/feedback';
+import { ErrorState } from '@/components/ui/feedback';
 import Home from '@/pages/Home';
 
 const Menu = lazy(() => import('@/pages/Menu'));
@@ -52,8 +52,12 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <ErrorBoundary>
         <BrowserRouter>
-          <Suspense fallback={<PageLoader />}>
-            <Routes>
+          {/*
+            No <Suspense> here: a boundary around <Routes> unmounts the whole layout
+            (header, cart drawer, toaster) every time a lazy page loads. Layout owns
+            the boundary, so route transitions only ever swap the page content.
+          */}
+          <Routes>
               <Route element={<Layout />}>
                 <Route index element={<Home />} />
                 <Route path="menu" element={<Menu />} />
@@ -73,8 +77,7 @@ export default function App() {
                 <Route path="404" element={<NotFound />} />
                 <Route path="*" element={<Navigate to="/404" replace />} />
               </Route>
-            </Routes>
-          </Suspense>
+          </Routes>
         </BrowserRouter>
       </ErrorBoundary>
     </QueryClientProvider>

@@ -95,6 +95,54 @@ test.describe('customer ordering journey', () => {
     await expect(page.getByRole('button', { name: /print \/ save as pdf/i })).toBeVisible();
   });
 
+  test('starts in the cart drawer and finishes a cash-on-delivery order without closing it', async ({ page }) => {
+    await addPizzaToCart(page);
+
+    // Open the cart from the header and use its own CTA — never the close button.
+    await page.getByRole('button', { name: /open cart, [1-9]/i }).click();
+    const drawer = page.getByRole('dialog', { name: /your cart/i });
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole('button', { name: /go to checkout/i }).click();
+
+    // The drawer, its blurred overlay and the body scroll lock must all be gone,
+    // otherwise the address form underneath cannot be clicked.
+    await page.waitForURL(/\/checkout/, { timeout: 30_000 });
+    await expect(drawer).toBeHidden();
+    await expect(page.locator('[role="dialog"][aria-label*="cart"]')).toHaveCount(0);
+    await expect(page.locator('.backdrop-blur-sm')).toHaveCount(0);
+    expect(await page.evaluate(() => document.body.style.overflow)).toBe('');
+    await expect(page.getByText(/order summary/i)).toBeVisible();
+
+    // Requirement: the address CTAs open a usable form, on desktop and mobile.
+    await clickVisible(page, /^delivery/i);
+    await clickVisible(page, /^add new$|add your first address/i);
+    const form = page.getByTestId('address-form');
+    await expect(form).toBeVisible();
+    await expect(form.getByLabel('Label')).toHaveValue('Home');
+
+    const stamp = Date.now();
+    await form.getByLabel('Label').fill('Home');
+    await form.getByLabel('Receiver name').fill('Aarav Sharma');
+    await form.getByLabel('Phone').fill('9876543210');
+    await form.getByLabel('House / flat no.').fill(`402, Sunrise Residency ${stamp}`);
+    await form.getByLabel('Street').fill('12th Main');
+    await form.getByLabel('Area').fill('Indiranagar');
+    await form.getByLabel('Pincode').fill('560038');
+    await form.getByLabel(/landmark/i).fill('Opposite metro');
+    await form.getByRole('button', { name: /save & use this address/i }).click();
+
+    // Saved and selected: the form folds away and the address is the active one.
+    await expect(page.getByTestId('address-form')).toBeHidden();
+    await expect(page.getByText(/delivering to/i)).toBeVisible();
+    await expect(page.getByRole('radio', { checked: true })).toBeVisible();
+
+    await clickVisible(page, /cash on delivery/i);
+    await clickVisible(page, /^place order$/i);
+
+    await page.waitForURL(/\/orders\/[^/]+\/confirmation/, { timeout: 30_000 });
+    await expect(page.getByText(/SC-[A-Z0-9]{6}/).first()).toBeVisible();
+  });
+
   test('pays with the labelled simulator, then tracks the order', async ({ page }) => {
     await addPizzaToCart(page);
     await reachCheckout(page);
