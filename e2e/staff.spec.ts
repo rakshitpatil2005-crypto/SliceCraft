@@ -1,46 +1,35 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
+import { storageStatePath, type DemoRole } from './accounts';
 
-const ACCOUNTS = {
-  kitchen: { email: 'kitchen@slicecraft.dev', password: 'Kitchen1234' },
-  rider: { email: 'rider@slicecraft.dev', password: 'Rider1234' },
-  admin: { email: 'admin@slicecraft.dev', password: 'Admin1234' },
-  customer: { email: 'customer@slicecraft.dev', password: 'Slice1234' },
-};
+const BASE_URL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:5173';
 
 async function clickVisible(page: Page, name: RegExp) {
-  const buttons = page.getByRole('button', { name });
-  const count = await buttons.count();
-  for (let index = 0; index < count; index += 1) {
-    const button: Locator = buttons.nth(index);
-    if (await button.isVisible()) {
-      await button.click();
-      return;
-    }
-  }
-  throw new Error(`No visible button matching ${name}`);
+  const button: Locator = page.getByRole('button', { name }).and(page.locator(':visible')).first();
+  await button.waitFor({ state: 'visible', timeout: 30_000 });
+  await button.click();
 }
 
-async function signIn(page: Page, account: { email: string; password: string }) {
-  await page.goto('/login');
-  await page.getByRole('textbox', { name: 'Email' }).fill(account.email);
-  await page.getByLabel('Password').fill(account.password);
-  await clickVisible(page, /^sign in$/i);
-  await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 20_000 });
+/** A clean browser context already signed in as `role` (cookie from the setup project). */
+async function rolePage(browser: Browser, role: DemoRole) {
+  const context = await browser.newContext({
+    baseURL: BASE_URL,
+    storageState: storageStatePath(role),
+    reducedMotion: 'reduce',
+    viewport: { width: 1366, height: 900 },
+  });
+  return { context, page: await context.newPage() };
 }
 
-/** Places a COD delivery order through the API of the signed-in customer. */
-async function seedOrder(page: Page) {
-  return page.evaluate(async () => {
+/** Places a COD delivery order as the customer and returns its code and delivery PIN. */
+async function seedOrder(customerPage: Page) {
+  return customerPage.evaluate(async () => {
     const headers = { 'Content-Type': 'application/json' };
-    const me = await fetch('/api/auth/me', { headers }).then((response) => response.json());
-    if (!me.user) throw new Error('not signed in');
-
-    const menu = await fetch('/api/menu?pageSize=48').then((response) => response.json());
+    const menu = await fetch('/api/menu?pageSize=48', { headers }).then((response) => response.json());
     const pizza = menu.items.find((item: { slug: string }) => item.slug === 'pepperoni-craft');
-    const slots = await fetch('/api/slots').then((response) => response.json());
+    const slots = await fetch('/api/slots', { headers }).then((response) => response.json());
     const slot = slots.items.find((candidate: { available: boolean }) => candidate.available);
 
-    let addresses = await fetch('/api/addresses').then((response) => response.json());
+    let addresses = await fetch('/api/addresses', { headers }).then((response) => response.json());
     if (!addresses.items.length) {
       await fetch('/api/addresses', {
         method: 'POST',
@@ -57,7 +46,7 @@ async function seedOrder(page: Page) {
           landmark: 'Metro',
         }),
       });
-      addresses = await fetch('/api/addresses').then((response) => response.json());
+      addresses = await fetch('/api/addresses', { headers }).then((response) => response.json());
     }
 
     const response = await fetch('/api/orders', {
@@ -77,73 +66,78 @@ async function seedOrder(page: Page) {
   });
 }
 
-test('kitchen moves an order from new to ready', async ({ page }) => {
-  await signIn(page, ACCOUNTS.customer);
-  const order = await seedOrder(page);
-  await page.context().clearCookies();
+test('kitchen moves an order from new to ready', async ({ browser }) => {
+  const customer = await rolePage(browser, 'customer');
+  const order = await seedOrder(customer.page);
+  await customer.context.close();
 
-  await signIn(page, ACCOUNTS.kitchen);
-  await page.goto('/kitchen');
-  await expect(page.getByRole('heading', { name: /tonight.s service/i })).toBeVisible();
+  const kitchen = await rolePage(browser, 'kitchen');
+  await kitchen.page.goto('/kitchen');
+  await expect(kitchen.page.getByRole('heading', { name: /tonight.s service/i })).toBeVisible();
 
-  const card = page.getByTestId(`order-${order.id}`);
+  const card = kitchen.page.getByTestId(`order-${order.id}`);
   await expect(card).toBeVisible();
 
   await card.getByRole('button', { name: /^accept$/i }).click();
   await card.getByRole('button', { name: /start preparing/i }).click();
   await card.getByRole('button', { name: /mark ready/i }).click();
 
-  // once ready the kitchen has nothing left to do for a delivery order
+  // a delivery order needs no further kitchen action once it is ready
   await expect(card.getByRole('button', { name: /mark ready/i })).toHaveCount(0);
+  await kitchen.context.close();
 });
 
-test('rider claims a ready order and completes it with the customer PIN', async ({ page }) => {
-  await signIn(page, ACCOUNTS.customer);
-  const order = await seedOrder(page);
-  await page.context().clearCookies();
+test('rider claims a ready order and completes it with the customer PIN', async ({ browser }) => {
+  const customer = await rolePage(browser, 'customer');
+  const order = await seedOrder(customer.page);
+  await customer.context.close();
 
-  await signIn(page, ACCOUNTS.kitchen);
-  await page.goto('/kitchen');
-  const kitchenCard = page.getByTestId(`order-${order.id}`);
+  const kitchen = await rolePage(browser, 'kitchen');
+  await kitchen.page.goto('/kitchen');
+  const kitchenCard = kitchen.page.getByTestId(`order-${order.id}`);
+  await expect(kitchenCard).toBeVisible();
   await kitchenCard.getByRole('button', { name: /^accept$/i }).click();
   await kitchenCard.getByRole('button', { name: /start preparing/i }).click();
   await kitchenCard.getByRole('button', { name: /mark ready/i }).click();
-  await page.context().clearCookies();
+  await kitchen.context.close();
 
-  await signIn(page, ACCOUNTS.rider);
-  await page.goto('/rider');
-  const readyCard = page.getByTestId(`order-${order.id}`);
+  const rider = await rolePage(browser, 'rider');
+  await rider.page.goto('/rider');
+  const readyCard = rider.page.getByTestId(`order-${order.id}`);
   await expect(readyCard).toBeVisible();
+  // the PIN belongs to the customer at the door — the rider UI must not print it
   await expect(readyCard).not.toContainText(order.deliveryPin);
 
   await readyCard.getByRole('button', { name: /claim & start delivery/i }).click();
 
-  const deliveryCard = page.getByTestId(`order-${order.id}`);
+  const deliveryCard = rider.page.getByTestId(`order-${order.id}`);
   await expect(deliveryCard.getByLabel(/customer pin/i)).toBeVisible();
 
   await deliveryCard.getByLabel(/customer pin/i).fill('0000');
   await deliveryCard.getByRole('button', { name: /confirm delivery/i }).click();
-  await expect(page.getByText(/that pin does not match this order/i)).toBeVisible();
+  await expect(rider.page.getByText(/that pin does not match this order/i)).toBeVisible();
 
   await deliveryCard.getByLabel(/customer pin/i).fill(order.deliveryPin);
   await deliveryCard.getByRole('button', { name: /confirm delivery/i }).click();
-  await expect(page.getByText(/delivery confirmed/i).first()).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId(`order-${order.id}`)).toHaveCount(0, { timeout: 20_000 });
+  await expect(rider.page.getByText(/delivery confirmed/i).first()).toBeVisible({ timeout: 20_000 });
+  await expect(rider.page.getByTestId(`order-${order.id}`)).toHaveCount(0, { timeout: 20_000 });
+  await rider.context.close();
 });
 
-test('admin console renders analytics and can pause a coupon', async ({ page }) => {
-  await signIn(page, ACCOUNTS.admin);
-  await page.goto('/admin');
+test('admin console renders analytics and can pause a coupon', async ({ browser }) => {
+  const admin = await rolePage(browser, 'admin');
+  await admin.page.goto('/admin');
 
-  await expect(page.getByRole('heading', { name: /slicecraft control room/i })).toBeVisible();
-  await expect(page.getByText(/revenue/i).first()).toBeVisible();
+  await expect(admin.page.getByRole('heading', { name: /slicecraft control room/i })).toBeVisible();
+  await expect(admin.page.getByText(/revenue/i).first()).toBeVisible();
 
-  await clickVisible(page, /^coupons$/i);
-  const row = page.getByTestId('coupon-SLICE20');
+  await clickVisible(admin.page, /^coupons$/i);
+  const row = admin.page.getByTestId('coupon-SLICE20');
   await expect(row).toBeVisible();
 
-  const toggle = row.getByLabel(/toggle slice20/i);
-  const wasActive = await toggle.isChecked();
+  const toggle = row.getByRole('switch', { name: /toggle slice20/i });
+  const wasActive = (await toggle.getAttribute('aria-checked')) === 'true';
   await toggle.click();
-  await expect(toggle).toBeChecked({ checked: !wasActive });
+  await expect(toggle).toHaveAttribute('aria-checked', String(!wasActive));
+  await admin.context.close();
 });

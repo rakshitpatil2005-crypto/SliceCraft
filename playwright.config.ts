@@ -27,8 +27,20 @@ export default defineConfig({
     reducedMotion: 'reduce',
   },
   projects: [
-    { name: 'desktop-chrome', use: { ...devices['Desktop Chrome'], viewport: { width: 1366, height: 900 } } },
-    { name: 'mobile-chrome', use: { ...devices['Pixel 7'] } },
+    // Signs every demo role in once and writes e2e/.auth/<role>.json (gitignored).
+    { name: 'setup', testMatch: /auth\.setup\.ts/ },
+    {
+      name: 'desktop-chrome',
+      testIgnore: /auth\.setup\.ts/,
+      dependencies: ['setup'],
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1366, height: 900 } },
+    },
+    {
+      name: 'mobile-chrome',
+      testIgnore: /auth\.setup\.ts/,
+      dependencies: ['setup'],
+      use: { ...devices['Pixel 7'] },
+    },
   ],
   webServer: process.env.E2E_BASE_URL
     ? undefined

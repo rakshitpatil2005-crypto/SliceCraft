@@ -1,29 +1,15 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { storageStatePath } from './accounts';
 
-const CUSTOMER = { email: 'customer@slicecraft.dev', password: 'Slice1234' };
-
-/** Clicks the first *visible* button matching `name` (sticky bars duplicate the primary CTA). */
+/**
+ * Clicks the first *visible* button matching `name`. The primary CTA is rendered
+ * twice (sticky summary + panel) and the page may still be resolving a quote, so
+ * poll for visibility instead of counting matches once.
+ */
 async function clickVisible(page: Page, name: RegExp) {
-  const buttons = page.getByRole('button', { name });
-  const count = await buttons.count();
-  for (let index = 0; index < count; index += 1) {
-    const button: Locator = buttons.nth(index);
-    if (await button.isVisible()) {
-      await button.click();
-      return;
-    }
-  }
-  throw new Error(`No visible button matching ${name}`);
-}
-
-async function signIn(page: Page, account = CUSTOMER) {
-  await page.goto('/login');
-  await expect(page.getByRole('heading', { name: /sign in to slicecraft/i })).toBeVisible();
-  // The footer also has a mailto link called "Email", so ask for the textbox role.
-  await page.getByRole('textbox', { name: 'Email' }).fill(account.email);
-  await page.getByLabel('Password').fill(account.password);
-  await clickVisible(page, /^sign in$/i);
-  await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 20_000 });
+  const button: Locator = page.getByRole('button', { name }).and(page.locator(':visible')).first();
+  await button.waitFor({ state: 'visible', timeout: 30_000 });
+  await button.click();
 }
 
 async function addPizzaToCart(page: Page, slugs: string[] = ['margherita-classica']) {
@@ -33,6 +19,7 @@ async function addPizzaToCart(page: Page, slugs: string[] = ['margherita-classic
     await expect(card).toBeVisible();
     await card.getByRole('button', { name: /customise/i }).click();
     await page.waitForURL(new RegExp(`/build/${slug}`));
+    await expect(page.getByTestId('builder-total')).toBeVisible();
     await clickVisible(page, /add to cart/i);
     await expect(page.getByRole('button', { name: /open cart, [1-9]/i })).toBeVisible();
   }
@@ -46,11 +33,14 @@ async function reachCheckout(page: Page) {
 async function chooseDeliveryAndAddress(page: Page) {
   await clickVisible(page, /^delivery/i);
 
-  const nameField = page.getByLabel('Receiver name');
-  const hasSavedAddress = !(await page.getByText(/no saved addresses yet/i).isVisible().catch(() => false));
-  if (!hasSavedAddress) {
+  const noSavedAddress = await page
+    .getByText(/no saved addresses yet/i)
+    .isVisible()
+    .catch(() => false);
+
+  if (noSavedAddress) {
     await clickVisible(page, /add new|add your first address/i);
-    await nameField.fill('Aarav Sharma');
+    await page.getByLabel('Receiver name').fill('Aarav Sharma');
     await page.getByLabel('Phone').fill('9876543210');
     await page.getByLabel('House / flat no.').fill('402, Sunrise Residency');
     await page.getByLabel('Street').fill('12th Main');
@@ -62,6 +52,8 @@ async function chooseDeliveryAndAddress(page: Page) {
     await expect(page.getByText(/no saved addresses yet/i)).toBeHidden();
   }
 }
+
+test.use({ storageState: storageStatePath('customer') });
 
 test.describe('customer ordering journey', () => {
   test('browses the menu, builds a pizza and sees server pricing', async ({ page }) => {
@@ -82,7 +74,6 @@ test.describe('customer ordering journey', () => {
   });
 
   test('places a cash-on-delivery order and opens the invoice', async ({ page }) => {
-    await signIn(page);
     await addPizzaToCart(page);
     await reachCheckout(page);
     await chooseDeliveryAndAddress(page);
@@ -104,7 +95,6 @@ test.describe('customer ordering journey', () => {
   });
 
   test('pays with the labelled simulator, then tracks the order', async ({ page }) => {
-    await signIn(page);
     await addPizzaToCart(page);
     await reachCheckout(page);
     await chooseDeliveryAndAddress(page);
@@ -127,7 +117,6 @@ test.describe('customer ordering journey', () => {
   });
 
   test('applies a coupon and shows the server-side discount', async ({ page }) => {
-    await signIn(page);
     // SLICE20 needs a ₹399 subtotal, so build two pizzas.
     await addPizzaToCart(page, ['margherita-classica', 'pepperoni-craft']);
     await reachCheckout(page);
@@ -139,8 +128,6 @@ test.describe('customer ordering journey', () => {
   });
 
   test('shows customers a role guard instead of the staff consoles', async ({ page }) => {
-    await signIn(page);
-
     await page.goto('/kitchen');
     await expect(page.getByRole('heading', { name: /this board is for kitchen staff/i })).toBeVisible();
 
@@ -153,10 +140,31 @@ test.describe('customer ordering journey', () => {
 
   test('keeps the cart across a reload', async ({ page }) => {
     await page.goto('/menu');
-    await page.getByTestId('menu-card-cola-500ml').getByRole('button', { name: /^add$/i }).click();
+    await page.getByRole('textbox', { name: 'Search' }).fill('cola');
+    const card = page.getByTestId('menu-card-cola-500ml');
+    await expect(card).toBeVisible();
+    await card.getByRole('button', { name: /^add$/i }).click();
+    await expect(page.getByRole('button', { name: /open cart, [1-9]/i })).toBeVisible();
 
     await page.reload();
-    await clickVisible(page, /open cart/i);
-    await expect(page.getByText(/cola 500ml/i).first()).toBeVisible();
+    await page.getByRole('button', { name: /open cart/i }).click();
+    const drawer = page.getByRole('dialog', { name: /your cart/i });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByText(/cola 500ml/i).first()).toBeVisible();
+  });
+});
+
+test.describe('signed out', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('signs in through the form and lands on the menu', async ({ page }) => {
+    await page.goto('/login');
+    await expect(page.getByRole('heading', { name: /sign in to slicecraft/i })).toBeVisible();
+    // The footer has a mailto link named "Email", so target the textbox role.
+    await page.getByRole('textbox', { name: 'Email' }).fill('customer@slicecraft.dev');
+    await page.getByLabel('Password').fill('Slice1234');
+    await clickVisible(page, /^sign in$/i);
+    await page.waitForURL(/\/menu/, { timeout: 20_000 });
+    await expect(page.getByText(/welcome back/i).first()).toBeVisible();
   });
 });
