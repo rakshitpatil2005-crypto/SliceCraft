@@ -1,5 +1,18 @@
 # SliceCraft 🍕
 
+slice-craft-2rzf-cbqwy6nei-rakshitpatil2005-cryptos-projects.vercel.app
+
+Try it: create an account, or use the Customer demo login.
+Payments are in test mode, so no real money is charged.
+
+## How this project was built
+- Built with help from an AI coding agent; I set up and deployed it
+- Frontend: React, TypeScript, Tailwind
+- Backend: Express API on Vercel, PostgreSQL on Neon
+- Payments: Razorpay test mode
+- Quality: GitHub Actions with API, database and browser tests
+- Problems solved: failed CI run, API crash on Vercel, cart drawer
+  blocking checkout
 **Craft your slice.** A production-shaped pizza ordering app: build half-and-half pizzas, watch a 3D pizza
 follow your cursor, pay with a real payment gateway integration (Razorpay test mode), track the order live
 while the kitchen and the rider work it, and manage the whole store from an admin console.
