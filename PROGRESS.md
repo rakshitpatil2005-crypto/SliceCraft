@@ -10,6 +10,7 @@ npm run typecheck   ✅ 0 errors (client, server, shared, tests, e2e)
 npm run build       ✅ built in ~8s (PWA precache 73 entries)
 npm test            ✅ 109 passed | 3 skipped (Postgres suite runs separately)
 npm run test:pg     ✅ 3 passed against PostgreSQL 16.2 and against PGlite
+npm run test:e2e    ✅ 14 passed (10 desktop Chrome journeys + 4 role logins) — in CI
 manual API flow     ✅ order → pay → kitchen → rider PIN → delivered → rating → loyalty, via the Vite proxy
 ```
 
@@ -86,12 +87,13 @@ manual API flow     ✅ order → pay → kitchen → rider PIN → delivered �
 
 - [x] 109 tests: pricing, rules, auth, 35 API flow cases, stores, motion guards, components, all screens
 - [x] 3 PostgreSQL integration tests (migrations, seed, full flow, stock restore) — PGlite and real PG 16.2
-- [x] Type-checked Playwright specs for customer + kitchen + rider + admin journeys
-- [~] Playwright execution: never run (no browser in this sandbox). CI job provided.
+- [x] Playwright specs for customer + kitchen + rider + admin journeys, executed in CI (14 passed)
+- [x] Role logins happen once in a `setup` project (API login → `e2e/.auth/*.json`), so the auth rate limit
+      and form flakiness cannot reach the journey specs; one signed-out spec still drives the form
 
 ## 9. Delivery
 
-- [x] GitHub Actions: typecheck → build → tests → Postgres service → Playwright (artifacts on failure)
+- [x] GitHub Actions: typecheck → build → tests → Postgres service → Playwright (annotations + artifacts on failure)
 - [x] README: features, screens, architecture + DB diagrams, API list, local setup, tests, limitations
 - [x] Click-by-click Neon, Razorpay test-mode and Vercel setup naming every env var
 - [x] `vercel.json` (Vite build, API function, SPA rewrites, cache headers)

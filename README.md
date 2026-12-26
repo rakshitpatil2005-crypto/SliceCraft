@@ -163,7 +163,7 @@ Useful scripts:
 | `npm start` | API only (no hot reload) |
 | `npm test` | 109 unit / API / component tests |
 | `npm run test:pg` | PostgreSQL integration suite (PGlite over TCP, or `TEST_DATABASE_URL`) |
-| `npm run test:e2e` | Playwright journeys (needs `npx playwright install chromium`) |
+| `npm run test:e2e` | 14 Playwright journeys (needs `npx playwright install chromium`) |
 | `npm run db:migrate` / `db:seed` / `db:reset` | Schema and demo data |
 | `npm run icons` | Regenerates menu illustrations, favicon and PWA icons |
 
@@ -350,6 +350,7 @@ npm test           →  109 passed  (8 files; 3 Postgres cases skipped by design
 npm run test:pg    →  3 passed    (real PostgreSQL execution of migrations + SQL layer)
 npm run typecheck  →  clean (client, server, shared, tests, and the Playwright specs)
 npm run build      →  clean production build + service worker
+npm run test:e2e   →  14 passed  (10 journeys on desktop Chrome + 4 role logins)
 ```
 
 | Suite | File | Covers |
@@ -376,10 +377,22 @@ run it against a real server instead (CI does exactly that with a `postgres:16` 
 * a real PostgreSQL 16.2 instance accepted the migrations, the seed and the same flow (see `test:pg`).
 * the production build serves `/`, `/menu`, `/images/*.svg`, `/icons/*.png` and proxies `/api/health`.
 
+**End-to-end suite (executed in CI):**
+
+* `e2e/` holds 10 desktop-Chrome journeys plus a 4-test setup project. The setup logs each demo role in once
+  through `POST /api/auth/login` and writes the session cookie to `e2e/.auth/<role>.json` (gitignored), so specs
+  that are not about signing in never touch the login form — and the 12-attempts-per-5-minutes auth limit is
+  never at risk. One signed-out spec still drives the form itself.
+* Covered: menu search and builder repricing, cash-on-delivery ordering with the printable invoice, the
+  simulator payment dialog plus order history and live tracking, coupon redemption, customer role guards on
+  `/kitchen`, `/rider` and `/admin`, cart persistence across a reload, and the kitchen → rider → 4-digit-PIN
+  delivery flow, ending with the admin console pausing a coupon. The rider spec also asserts the delivery PIN is
+  never rendered in the rider UI.
+* Latest CI run: `14 passed, 0 failed` on the `desktop-chrome` project. The `mobile-chrome` project exists in
+  `playwright.config.ts` but is not wired into CI.
+
 **Not verified here (no browser in the sandbox):**
 
-* Playwright specs in `e2e/` have never been executed. They are type-checked and CI runs them, but treat the
-  selectors as unproven until you run `npm run test:e2e` once.
 * Nothing has been checked on a physical phone, Safari or a real Lighthouse run. The 3D hero, gestures and
   Service Worker installation were reviewed in code only.
 * No screenshot in this README is hand-captured, because there was no browser to capture with.
