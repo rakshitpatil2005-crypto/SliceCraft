@@ -15,7 +15,18 @@ import path from 'node:path';
 const require = createRequire(import.meta.url);
 // vite's package.json exports do not expose ./bin/vite.js, but they do expose the
 // package itself, so resolve from its directory.
-const viteBin = path.join(path.dirname(require.resolve('vite/package.json')), 'bin', 'vite.js');
+let viteBin;
+try {
+  viteBin = path.join(path.dirname(require.resolve('vite/package.json')), 'bin', 'vite.js');
+} catch {
+  console.error(
+    [
+      'build-client: Vite is not installed.',
+      'Fix: run `npm install --include=dev` (the same install command Vercel uses, see vercel.json).',
+    ].join('\n'),
+  );
+  process.exit(1);
+}
 
 const result = spawnSync(process.execPath, [viteBin, 'build', ...process.argv.slice(2)], {
   stdio: 'inherit',

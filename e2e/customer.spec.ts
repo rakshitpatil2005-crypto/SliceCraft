@@ -168,4 +168,30 @@ test.describe('signed out', () => {
     await page.waitForURL(/\/menu/, { timeout: 20_000 });
     await expect(page.getByText(/welcome back/i).first()).toBeVisible();
   });
+
+  test('a brand-new visitor can sign up and place an order', async ({ page }) => {
+    const email = `visitor-${Date.now()}@example.com`;
+
+    await page.goto('/signup');
+    await expect(page.getByRole('heading', { name: /create your account/i })).toBeVisible();
+    await page.getByLabel('Full name').fill('Nina Visitor');
+    // the footer mailto link is also named "Email", so ask for the textbox role
+    await page.getByRole('textbox', { name: 'Email' }).fill(email);
+    await page.getByLabel(/phone/i).fill('9812345600');
+    await page.getByLabel('Password').fill('Visitor2026');
+    await clickVisible(page, /^create account$/i);
+
+    // signing up signs you in and drops you on the menu
+    await page.waitForURL(/\/menu/, { timeout: 20_000 });
+    await expect(page.getByRole('button', { name: /open cart/i })).toBeVisible();
+
+    await addPizzaToCart(page);
+    await reachCheckout(page);
+    await chooseDeliveryAndAddress(page);
+    await clickVisible(page, /cash on delivery/i);
+    await clickVisible(page, /^place order$/i);
+
+    await page.waitForURL(/\/orders\/[^/]+\/confirmation/, { timeout: 30_000 });
+    await expect(page.getByText(/SC-[A-Z0-9]{6}/).first()).toBeVisible();
+  });
 });

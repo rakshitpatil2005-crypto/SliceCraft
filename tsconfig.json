@@ -40,7 +40,6 @@
     "server",
     "shared",
     "tests",
-    "api",
     "scripts",
     "e2e",
     "vite.config.ts",
