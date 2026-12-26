@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 760" width="1120" height="760" role="img" aria-label="SliceCraft database diagram">
+  <defs>
+    <style>
+      .t { fill: #17131b; stroke: #322a3a; stroke-width: 1.5; rx: 10; }
+      .h { fill: #e04e28; }
+      .th { fill: #fff6ef; font: 700 13px Inter, system-ui, sans-serif; }
+      .f { fill: #b4a7b6; font: 400 11.5px ui-monospace, monospace; }
+      .pk { fill: #f2c14e; font: 600 11.5px ui-monospace, monospace; }
+      .fk { fill: #77b7a0; font: 400 11.5px ui-monospace, monospace; }
+      .rel { stroke: #4a3f52; stroke-width: 1.4; fill: none; }
+      .lbl { fill: #8b7d92; font: 400 10.5px Inter, system-ui, sans-serif; }
+    </style>
+  </defs>
+
+  <rect width="1120" height="760" fill="#0d0b10"/>
+  <text x="40" y="48" fill="#f6efe6" font="800 22px Outfit, Inter, sans-serif">SliceCraft — Postgres schema (prisma/migrations/20260101000000_init)</text>
+  <text x="40" y="72" class="lbl">11 tables · snake_case columns · UUID primary keys · money stored as integer rupees, gateway amounts as paise</text>
+
+  <!-- users -->
+  <rect class="t" rx="10" x="40" y="100" width="250" height="196"/>
+  <rect class="h" x="40" y="100" width="250" height="28" rx="10"/>
+  <text x="54" y="119" class="th">users</text>
+  <text x="54" y="148" class="pk">id · uuid PK</text>
+  <text x="54" y="166" class="f">name · email (lower unique) · phone</text>
+  <text x="54" y="184" class="f">password_hash (bcrypt) · role</text>
+  <text x="54" y="202" class="f">loyalty_points int</text>
+  <text x="54" y="220" class="f">created_at · updated_at</text>
+  <text x="54" y="248" class="lbl">role ∈ CUSTOMER | KITCHEN | RIDER | ADMIN</text>
+  <text x="54" y="268" class="lbl">index: lower(email), role</text>
+
+  <!-- addresses -->
+  <rect class="t" rx="10" x="40" y="330" width="250" height="182"/>
+  <rect class="h" x="40" y="330" width="250" height="28" rx="10"/>
+  <text x="54" y="349" class="th">addresses</text>
+  <text x="54" y="378" class="pk">id · uuid PK</text>
+  <text x="54" y="396" class="fk">user_id → users.id</text>
+  <text x="54" y="414" class="f">label · name · phone</text>
+  <text x="54" y="432" class="f">house · street · area · city · pincode</text>
+  <text x="54" y="450" class="f">landmark · created_at</text>
+  <text x="54" y="478" class="lbl">max 5 per customer (enforced in service)</text>
+
+  <!-- menu_items -->
+  <rect class="t" rx="10" x="330" y="100" width="250" height="238"/>
+  <rect class="h" x="330" y="100" width="250" height="28" rx="10"/>
+  <text x="344" y="119" class="th">menu_items</text>
+  <text x="344" y="148" class="pk">id · uuid PK</text>
+  <text x="344" y="166" class="f">slug (unique) · name · description</text>
+  <text x="344" y="184" class="f">category · base_price · image · accent</text>
+  <text x="344" y="202" class="f">veg · spicy · tags text[] · calories</text>
+  <text x="344" y="220" class="f">stock int · available bool</text>
+  <text x="344" y="238" class="f">rating · rating_count</text>
+  <text x="344" y="266" class="lbl">stock is decremented inside the order</text>
+  <text x="344" y="284" class="lbl">transaction and restored on cancellation</text>
+  <text x="344" y="304" class="lbl">index: category</text>
+
+  <!-- toppings -->
+  <rect class="t" rx="10" x="330" y="368" width="250" height="144"/>
+  <rect class="h" x="330" y="368" width="250" height="28" rx="10"/>
+  <text x="344" y="387" class="th">toppings</text>
+  <text x="344" y="416" class="pk">id · uuid PK</text>
+  <text x="344" y="434" class="f">name (unique) · type · price</text>
+  <text x="344" y="452" class="f">stock · available</text>
+  <text x="344" y="480" class="lbl">type ∈ veg | nonveg | cheese | sauce</text>
+
+  <!-- coupons -->
+  <rect class="t" rx="10" x="330" y="542" width="250" height="160"/>
+  <rect class="h" x="330" y="542" width="250" height="28" rx="10"/>
+  <text x="344" y="561" class="th">coupons</text>
+  <text x="344" y="590" class="pk">code · text PK</text>
+  <text x="344" y="608" class="f">description · type (PERCENT|FLAT) · value</text>
+  <text x="344" y="626" class="f">min_subtotal · max_discount</text>
+  <text x="344" y="644" class="f">active · used_count · usage_limit</text>
+  <text x="344" y="662" class="f">expires_at</text>
+
+  <!-- orders -->
+  <rect class="t" rx="10" x="620" y="100" width="270" height="330"/>
+  <rect class="h" x="620" y="100" width="270" height="28" rx="10"/>
+  <text x="634" y="119" class="th">orders</text>
+  <text x="634" y="148" class="pk">id · uuid PK</text>
+  <text x="634" y="166" class="f">code (unique SC-XXXXXX)</text>
+  <text x="634" y="184" class="fk">user_id → users.id</text>
+  <text x="634" y="202" class="fk">address_id → addresses.id (null on pickup)</text>
+  <text x="634" y="220" class="fk">rider_id → users.id</text>
+  <text x="634" y="238" class="f">status · fulfilment · slot · slot_label</text>
+  <text x="634" y="256" class="f">subtotal · discount · tax · delivery_fee · total</text>
+  <text x="634" y="274" class="f">points_redeemed · points_earned · coupon_code</text>
+  <text x="634" y="292" class="f">payment_method · payment_status · payment_ref</text>
+  <text x="634" y="310" class="f">delivery_pin (4 digits) · eta_minutes</text>
+  <text x="634" y="328" class="f">rating · review · notes</text>
+  <text x="634" y="346" class="f">idempotency_key (unique per user)</text>
+  <text x="634" y="374" class="lbl">status machine: PLACED → CONFIRMED → PREPARING</text>
+  <text x="634" y="392" class="lbl">→ READY → OUT_FOR_DELIVERY → DELIVERED</text>
+  <text x="634" y="410" class="lbl">index: (user_id, created_at desc), status, rider_id</text>
+
+  <!-- order_items -->
+  <rect class="t" rx="10" x="940" y="100" width="150" height="212"/>
+  <rect class="h" x="940" y="100" width="150" height="28" rx="10"/>
+  <text x="954" y="119" class="th">order_items</text>
+  <text x="954" y="148" class="pk">id · uuid PK</text>
+  <text x="954" y="166" class="fk">order_id → orders.id</text>
+  <text x="954" y="184" class="fk">menu_item_id → menu_items</text>
+  <text x="954" y="202" class="f">name · quantity</text>
+  <text x="954" y="220" class="f">size_id · crust_id</text>
+  <text x="954" y="238" class="f">half_name · half_of_item_id</text>
+  <text x="954" y="256" class="f">toppings jsonb</text>
+  <text x="954" y="274" class="f">unit_price · line_total · note</text>
+
+  <!-- payments -->
+  <rect class="t" rx="10" x="620" y="462" width="270" height="196"/>
+  <rect class="h" x="620" y="462" width="270" height="28" rx="10"/>
+  <text x="634" y="481" class="th">payments</text>
+  <text x="634" y="510" class="pk">id · uuid PK</text>
+  <text x="634" y="528" class="fk">order_id → orders.id</text>
+  <text x="634" y="546" class="f">provider (razorpay|simulator|cod)</text>
+  <text x="634" y="564" class="f">provider_order_id · provider_payment_id</text>
+  <text x="634" y="582" class="f">amount_paise · status · signature</text>
+  <text x="634" y="600" class="f">raw_event jsonb · created_at</text>
+  <text x="634" y="628" class="lbl">unique success per order → idempotent webhooks</text>
+  <text x="634" y="646" class="lbl">index: order_id</text>
+
+  <!-- order_events -->
+  <rect class="t" rx="10" x="940" y="340" width="150" height="150"/>
+  <rect class="h" x="940" y="340" width="150" height="28" rx="10"/>
+  <text x="954" y="359" class="th">order_events</text>
+  <text x="954" y="388" class="pk">id · uuid PK</text>
+  <text x="954" y="406" class="fk">order_id → orders.id</text>
+  <text x="954" y="424" class="f">status · actor_role</text>
+  <text x="954" y="442" class="f">note · at</text>
+  <text x="954" y="470" class="lbl">powers the tracker timeline</text>
+
+  <!-- favorites -->
+  <rect class="t" rx="10" x="940" y="522" width="150" height="100"/>
+  <rect class="h" x="940" y="522" width="150" height="28" rx="10"/>
+  <text x="954" y="541" class="th">favorites</text>
+  <text x="954" y="570" class="pk">user_id + menu_item_id PK</text>
+  <text x="954" y="588" class="f">created_at</text>
+
+  <!-- ledgers -->
+  <rect class="t" rx="10" x="40" y="542" width="250" height="160"/>
+  <rect class="h" x="40" y="542" width="250" height="28" rx="10"/>
+  <text x="54" y="561" class="th">loyalty_ledger</text>
+  <text x="54" y="590" class="pk">id · uuid PK</text>
+  <text x="54" y="608" class="fk">user_id → users.id · order_id → orders.id</text>
+  <text x="54" y="626" class="f">delta int · reason</text>
+  <text x="54" y="644" class="f">balance_after · created_at</text>
+
+  <rect class="t" rx="10" x="620" y="676" width="270" height="64"/>
+  <rect class="h" x="620" y="676" width="270" height="26" rx="10"/>
+  <text x="634" y="694" class="th">stock_ledger</text>
+  <text x="634" y="720" class="f">id · topping_id · delta · reason · created_at</text>
+
+  <!-- relations -->
+  <path d="M290 190 H330" class="rel"/>
+  <path d="M165 330 V296" class="rel"/>
+  <text x="300" y="182" class="lbl">1:N</text>
+  <text x="172" y="316" class="lbl">1:N</text>
+  <path d="M580 220 H620" class="rel"/>
+  <text x="588" y="212" class="lbl">1:N</text>
+  <path d="M890 200 H940" class="rel"/>
+  <text x="898" y="192" class="lbl">1:N</text>
+  <path d="M890 540 H940" class="rel"/>
+  <text x="898" y="532" class="lbl">1:N</text>
+  <path d="M1015 312 V340" class="rel"/>
+  <path d="M755 430 V462" class="rel"/>
+  <path d="M580 620 H620" class="rel"/>
+  <text x="588" y="612" class="lbl">N:1</text>
+  <path d="M890 700 H940 V622" class="rel"/>
+  <path d="M290 620 H330" class="rel"/>
+  <text x="298" y="612" class="lbl">1:N</text>
+</svg>

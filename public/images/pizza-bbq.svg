@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600" role="img">
+  <defs>
+    <radialGradient id="bg" cx="30%" cy="20%" r="90%">
+      <stop offset="0%" stop-color="#8C5A2B" stop-opacity="0.42"/>
+      <stop offset="60%" stop-color="#181014" stop-opacity="0.94"/>
+      <stop offset="100%" stop-color="#0B0709"/>
+    </radialGradient>
+    <radialGradient id="dough" cx="36%" cy="30%" r="80%">
+      <stop offset="0%" stop-color="#F7DCA8"/><stop offset="62%" stop-color="#E7BE78"/><stop offset="100%" stop-color="#BF8C4E"/>
+    </radialGradient>
+    <radialGradient id="cheese" cx="34%" cy="28%" r="78%">
+      <stop offset="0%" stop-color="#FDEFC0"/><stop offset="70%" stop-color="#F2CE72"/><stop offset="100%" stop-color="#DDAE4E"/>
+    </radialGradient>
+    <radialGradient id="sauce" cx="50%" cy="50%" r="60%">
+      <stop offset="0%" stop-color="#C24427"/><stop offset="100%" stop-color="#8A2A16"/>
+    </radialGradient>
+    <filter id="shadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#000" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+  <rect width="600" height="600" fill="url(#bg)"/>
+  <circle cx="300" cy="290" r="205" fill="#000" opacity="0.35" filter="url(#shadow)"/>
+  <circle cx="300" cy="286" r="196" fill="url(#dough)"/>
+  <circle cx="300" cy="286" r="172" fill="url(#sauce)"/>
+  <circle cx="300" cy="286" r="167" fill="url(#cheese)"/>
+  <g transform="translate(341.0 294.8) rotate(12.7)">
+      <ellipse rx="18.0" ry="13.1" fill="#B4462F" opacity="0.95"/>
+    </g>
+  <g transform="translate(254.7 310.7) rotate(150.2)">
+      <ellipse rx="12.2" ry="8.8" fill="#F7DE9B" opacity="0.95"/>
+    </g>
+  <g transform="translate(318.1 232.0) rotate(287.7)">
+      <ellipse rx="13.5" ry="9.8" fill="#9C3B24" opacity="0.95"/>
+    </g>
+  <g transform="translate(327.4 342.6) rotate(425.3)">
+      <ellipse rx="14.8" ry="10.7" fill="#3F7A4A" opacity="0.95"/>
+    </g>
+  <g transform="translate(235.0 260.0) rotate(562.8)">
+      <ellipse rx="16.1" ry="11.7" fill="#D97150" opacity="0.95"/>
+    </g>
+  <g transform="translate(370.7 261.8) rotate(700.3)">
+      <ellipse rx="17.4" ry="12.6" fill="#F2C14E" opacity="0.95"/>
+    </g>
+  <g transform="translate(263.0 352.9) rotate(837.8)">
+      <ellipse rx="18.7" ry="13.6" fill="#B4462F" opacity="0.95"/>
+    </g>
+  <g transform="translate(278.9 209.3) rotate(975.3)">
+      <ellipse rx="12.8" ry="9.3" fill="#F7DE9B" opacity="0.95"/>
+    </g>
+  <g transform="translate(373.0 330.8) rotate(1112.8)">
+      <ellipse rx="14.1" ry="10.3" fill="#9C3B24" opacity="0.95"/>
+    </g>
+  <g transform="translate(211.0 300.5) rotate(1250.3)">
+      <ellipse rx="15.4" ry="11.2" fill="#3F7A4A" opacity="0.95"/>
+    </g>
+  <g transform="translate(357.3 215.6) rotate(1387.8)">
+      <ellipse rx="16.7" ry="12.1" fill="#D97150" opacity="0.95"/>
+    </g>
+  <g transform="translate(307.9 377.8) rotate(1525.3)">
+      <ellipse rx="18.0" ry="13.1" fill="#F2C14E" opacity="0.95"/>
+    </g>
+  <g transform="translate(226.9 221.4) rotate(1662.8)">
+      <ellipse rx="12.2" ry="8.8" fill="#B4462F" opacity="0.95"/>
+    </g>
+  <g transform="translate(402.5 286.6) rotate(1800.3)">
+      <ellipse rx="13.5" ry="9.8" fill="#F7DE9B" opacity="0.95"/>
+    </g>
+  <g transform="translate(222.0 353.3) rotate(1937.8)">
+      <ellipse rx="14.8" ry="10.7" fill="#9C3B24" opacity="0.95"/>
+    </g>
+  <g transform="translate(310.1 183.6) rotate(2075.3)">
+      <ellipse rx="16.1" ry="11.7" fill="#3F7A4A" opacity="0.95"/>
+    </g>
+  <g transform="translate(366.7 370.0) rotate(2212.9)">
+      <ellipse rx="17.4" ry="12.6" fill="#D97150" opacity="0.95"/>
+    </g>
+  <g transform="translate(188.8 266.6) rotate(2350.4)">
+      <ellipse rx="18.7" ry="13.6" fill="#F2C14E" opacity="0.95"/>
+    </g>
+  <circle cx="300" cy="286" r="167" fill="none" stroke="#C98A3F" stroke-width="9" opacity="0.4"/>
+  <circle cx="300" cy="286" r="196" fill="none" stroke="#F7DCA8" stroke-width="5" opacity="0.25"/>
+</svg>

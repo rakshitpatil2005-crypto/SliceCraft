@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 720" width="1100" height="720" role="img" aria-label="SliceCraft architecture diagram">
+  <defs>
+    <style>
+      .bg { fill: #0d0b10; }
+      .card { fill: #17131b; stroke: #2c2533; stroke-width: 1.5; rx: 14; }
+      .cardHot { fill: #1d1418; stroke: #e04e28; stroke-width: 1.5; }
+      .label { fill: #f6efe6; font: 700 15px Inter, system-ui, sans-serif; }
+      .sub { fill: #a99aa8; font: 400 12px Inter, system-ui, sans-serif; }
+      .tiny { fill: #7d7080; font: 400 11px ui-monospace, monospace; }
+      .tag { fill: #e04e28; font: 700 11px Inter, system-ui, sans-serif; letter-spacing: 1.4px; }
+      .arrow { stroke: #4a3f52; stroke-width: 1.6; fill: none; marker-end: url(#arrow); }
+      .arrowHot { stroke: #e04e28; stroke-width: 1.6; fill: none; marker-end: url(#arrowHot); }
+      .dash { stroke: #4a3f52; stroke-width: 1.4; stroke-dasharray: 5 5; fill: none; marker-end: url(#arrow); }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#4a3f52"/>
+    </marker>
+    <marker id="arrowHot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#e04e28"/>
+    </marker>
+    <linearGradient id="glow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e04e28" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#e04e28" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <rect class="bg" width="1100" height="720"/>
+  <circle cx="120" cy="80" r="220" fill="url(#glow)"/>
+
+  <text x="48" y="56" fill="#f6efe6" font="800 24px Outfit, Inter, sans-serif">SliceCraft — system architecture</text>
+  <text x="48" y="80" class="sub">One Vercel deployment: static React bundle + Express API in the same serverless function, talking to Neon Postgres.</text>
+
+  <!-- browser -->
+  <rect x="48" y="120" width="280" height="250" class="card" rx="14"/>
+  <text x="68" y="148" class="tag">BROWSER</text>
+  <text x="68" y="176" class="label">React 18 + Vite SPA</text>
+  <text x="68" y="202" class="sub">Zustand cart · TanStack Query cache</text>
+  <text x="68" y="222" class="sub">React Hook Form + Zod validation</text>
+  <text x="68" y="242" class="sub">Framer Motion · GSAP · R3F hero</text>
+  <text x="68" y="262" class="sub">Recharts (admin) · service worker (PWA)</text>
+  <rect x="68" y="284" width="240" height="66" class="cardHot" rx="10"/>
+  <text x="80" y="306" class="tiny">https://yourapp.vercel.app</text>
+  <text x="80" y="326" class="tiny">/api/* → same origin, HttpOnly cookie</text>
+  <text x="80" y="344" class="tiny">no tokens in localStorage</text>
+
+  <!-- edge -->
+  <rect x="392" y="120" width="240" height="250" class="card" rx="14"/>
+  <text x="412" y="148" class="tag">VERCEL EDGE / NODE</text>
+  <text x="412" y="176" class="label">api/index.ts</text>
+  <text x="412" y="198" class="sub">Express app, cold-start safe</text>
+  <text x="412" y="222" class="tiny">helmet · cors · cookie-parser</text>
+  <text x="412" y="242" class="tiny">rate limiters (global/auth/orders)</text>
+  <text x="412" y="262" class="tiny">Zod request parsing + error mapper</text>
+  <text x="412" y="286" class="tiny">/api/health · /api/payments/webhook</text>
+  <text x="412" y="306" class="tiny">raw-body verification for webhooks</text>
+  <text x="412" y="330" class="sub">Routers</text>
+  <text x="412" y="350" class="tiny">auth · menu · orders · payments · staff · admin</text>
+
+  <!-- services -->
+  <rect x="700" y="120" width="350" height="250" class="card" rx="14"/>
+  <text x="720" y="148" class="tag">DOMAIN SERVICES</text>
+  <text x="720" y="176" class="label">server/services/*</text>
+  <text x="720" y="200" class="sub">pricing — reprices every cart server-side</text>
+  <text x="720" y="220" class="sub">orders — stock reservation + idempotency</text>
+  <text x="720" y="240" class="sub">payments — signature verify, simulator</text>
+  <text x="720" y="260" class="sub">loyalty — earn / redeem ledger</text>
+  <text x="720" y="280" class="sub">auth — bcrypt, JWT in secure cookie</text>
+  <text x="720" y="304" class="tiny">shared/pricing.ts is the single source of truth</text>
+  <text x="720" y="322" class="tiny">for taxes, coupons, delivery and loyalty rules</text>
+  <text x="720" y="346" class="tiny">shared/orderState.ts guards every transition</text>
+
+  <!-- store -->
+  <rect x="700" y="410" width="350" height="150" class="card" rx="14"/>
+  <text x="720" y="438" class="tag">PERSISTENCE</text>
+  <text x="720" y="466" class="label">Store interface</text>
+  <text x="720" y="490" class="sub">PostgresStore (Neon) · MemoryStore (tests/demo)</text>
+  <text x="720" y="512" class="tiny">node-pg + SQL in prisma/migrations (no engine)</text>
+  <text x="720" y="532" class="tiny">transactions for stock, coupons and payments</text>
+
+  <!-- external -->
+  <rect x="392" y="410" width="240" height="150" class="card" rx="14"/>
+  <text x="412" y="438" class="tag">EXTERNAL</text>
+  <text x="412" y="466" class="label">Razorpay (test mode)</text>
+  <text x="412" y="490" class="sub">orders API · HMAC-SHA256 verify</text>
+  <text x="412" y="512" class="sub">webhook: payment.captured / failed</text>
+  <text x="412" y="534" class="tiny">no keys? clearly-labelled simulator UI</text>
+
+  <!-- ci -->
+  <rect x="48" y="410" width="280" height="150" class="card" rx="14"/>
+  <text x="68" y="438" class="tag">QUALITY GATES</text>
+  <text x="68" y="466" class="label">GitHub Actions</text>
+  <text x="68" y="490" class="sub">typecheck · build · 100+ tests</text>
+  <text x="68" y="512" class="sub">Postgres integration suite</text>
+  <text x="68" y="534" class="sub">Playwright flows (cash + simulator)</text>
+
+  <!-- arrows -->
+  <path d="M328 210 H388" class="arrowHot"/>
+  <text x="336" y="200" class="tiny">fetch /api</text>
+  <path d="M632 210 H696" class="arrow"/>
+  <text x="640" y="200" class="tiny">service calls</text>
+  <path d="M875 370 V406" class="arrow"/>
+  <text x="884" y="392" class="tiny">SQL</text>
+  <path d="M875 560 V606 H300 V600" class="dash"/>
+  <text x="500" y="626" class="tiny">Neon Postgres (pooled connection, SSL)</text>
+  <path d="M632 470 H696" class="dash"/>
+  <text x="640" y="462" class="tiny">signed webhooks</text>
+
+  <rect x="48" y="612" width="30" height="10" class="cardHot" rx="10"/>
+  <text x="88" y="622" class="tiny">hot path: order intent → stock reservation → payment intent → signed webhook → order state machine</text>
+</svg>

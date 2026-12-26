@@ -1,0 +1,203 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bg: 251 247 242;
+    --surface: 255 255 255;
+    --raised: 244 238 231;
+    --ink: 22 17 12;
+    --muted: 110 100 88;
+    --line: 228 218 206;
+    --brand: 224 78 40;
+    --brand-deep: 176 53 29;
+    --accent: 233 162 47;
+    --basil: 63 122 74;
+    --danger: 190 55 45;
+  }
+
+  .dark {
+    --bg: 10 10 13;
+    --surface: 20 20 26;
+    --raised: 27 27 35;
+    --ink: 246 242 235;
+    --muted: 158 152 144;
+    --line: 42 42 53;
+    --brand: 255 107 61;
+    --brand-deep: 214 74 36;
+    --accent: 255 176 32;
+    --basil: 106 176 116;
+    --danger: 240 98 86;
+  }
+
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-bg text-ink font-sans antialiased;
+    background-image: radial-gradient(circle at 1px 1px, rgb(var(--ink) / 0.055) 1px, transparent 0);
+    background-size: 22px 22px;
+    min-height: 100dvh;
+  }
+
+  h1, h2, h3, h4 {
+    @apply font-display tracking-tight;
+    text-wrap: balance;
+  }
+
+  ::selection {
+    background: rgb(var(--brand) / 0.28);
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--brand));
+    outline-offset: 3px;
+    border-radius: 6px;
+  }
+
+  input, textarea, select {
+    @apply text-ink;
+  }
+
+  input::placeholder, textarea::placeholder {
+    @apply text-muted/70;
+  }
+
+  /* nicer number inputs on mobile */
+  input[type='number'] {
+    -moz-appearance: textfield;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgb(var(--line));
+    border-radius: 999px;
+  }
+}
+
+@layer components {
+  .container-page {
+    @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+  }
+
+  .card {
+    @apply rounded-3xl border border-line/80 bg-surface/90 shadow-soft backdrop-blur-sm;
+  }
+
+  .glass {
+    @apply border border-line/60 bg-surface/70 backdrop-blur-xl;
+  }
+
+  .label {
+    @apply mb-1.5 block text-xs font-semibold uppercase tracking-[0.14em] text-muted;
+  }
+
+  .field {
+    @apply w-full rounded-2xl border border-line bg-raised/60 px-4 py-3 text-sm text-ink outline-none transition
+      placeholder:text-muted/70 focus:border-brand/70 focus:bg-surface focus:ring-4 focus:ring-brand/10;
+  }
+
+  .field-error {
+    @apply border-danger/70 focus:border-danger focus:ring-danger/15;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-line bg-raised/70 px-3 py-1 text-xs font-medium text-muted;
+  }
+
+  .eyebrow {
+    @apply text-xs font-semibold uppercase tracking-[0.22em] text-brand;
+  }
+
+  .link-underline {
+    @apply relative after:absolute after:-bottom-0.5 after:left-0 after:h-px after:w-0 after:bg-current after:transition-all hover:after:w-full;
+  }
+
+  .skeleton {
+    @apply animate-pulse rounded-2xl bg-raised;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+  .preserve-3d {
+    transform-style: preserve-3d;
+  }
+  .perspective-1000 {
+    perspective: 1000px;
+  }
+  .safe-bottom {
+    padding-bottom: max(env(safe-area-inset-bottom), 0.5rem);
+  }
+  .gradient-brand {
+    background-image: linear-gradient(135deg, rgb(var(--brand)), rgb(var(--accent)));
+  }
+  .text-gradient {
+    background-image: linear-gradient(120deg, rgb(var(--brand)) 10%, rgb(var(--accent)) 90%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .paper {
+    background-image: repeating-linear-gradient(
+      45deg,
+      rgb(var(--ink) / 0.03) 0 2px,
+      transparent 2px 14px
+    );
+  }
+}
+
+/* Confetti canvas sits above content but never blocks taps */
+.confetti-canvas {
+  pointer-events: none !important;
+  z-index: 90;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff !important;
+    background-image: none !important;
+    color: #111 !important;
+  }
+  .card {
+    border: 1px solid #ddd !important;
+    box-shadow: none !important;
+    background: #fff !important;
+  }
+}
