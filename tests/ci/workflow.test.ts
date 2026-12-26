@@ -17,6 +17,9 @@ import { describe, expect, it } from 'vitest';
 
 const workflow = readFileSync('.github/workflows/ci.yml', 'utf8');
 
+const readPackage = () =>
+  JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> };
+
 /** Minimal step parser: steps are the `      - ...` items of a job. */
 function steps(yaml: string): string[] {
   const blocks: string[] = [];
@@ -81,7 +84,16 @@ describe('private credentials never reach the bundle', () => {
   });
 
   it('keeps the scan wired to the scanner script', () => {
-    const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> };
+    const pkg = readPackage();
     expect(pkg.scripts['check:bundle']).toBe('node scripts/check-bundle-secrets.mjs');
+  });
+
+  it('pins the client build to production mode', () => {
+    // CI exports NODE_ENV=test for the test steps. Vite inherits it, and with
+    // DEV=true the dev-only staff logins stay in dist/ — the scanner above caught
+    // exactly that on the first CI run of this change. The build wrapper pins it.
+    const pkg = readPackage();
+    expect(pkg.scripts.build).toContain('scripts/build-client.mjs');
+    expect(readFileSync('scripts/build-client.mjs', 'utf8')).toMatch(/NODE_ENV:\s*'production'/);
   });
 });

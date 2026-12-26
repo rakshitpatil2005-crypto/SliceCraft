@@ -8,7 +8,7 @@ Last full verification run:
 ```
 npm run typecheck   ✅ 0 errors (client, server, shared, tests, e2e)
 npm run build       ✅ built in ~8s (PWA precache 73 entries)
-npm test            ✅ 130 passed | 3 skipped (Postgres suite runs separately)
+npm test            ✅ 131 passed | 4 skipped (Postgres suite runs separately)
 npm run test:pg     ✅ 4 passed (incl. re-seed idempotency) against PGlite and real PostgreSQL 16
 npm run check:bundle ✅ no private demo password in dist/
 npm run test:e2e    ✅ 14 passed (10 desktop Chrome journeys + 4 role logins) — in CI
@@ -86,7 +86,7 @@ manual API flow     ✅ order → pay → kitchen → rider PIN → delivered �
 
 ## 8. Tests
 
-- [x] 130 tests: pricing, rules, auth, 35 API flow cases, stores, motion guards, components, all screens,
+- [x] 131 tests: pricing, rules, auth, 35 API flow cases, stores, motion guards, components, all screens,
       seed idempotency, seed credentials, the CI gate and the demo-login split
 - [x] 3 PostgreSQL integration tests (migrations, seed, full flow, stock restore) — PGlite and real PG 16.2
 - [x] Playwright specs for customer + kitchen + rider + admin journeys, executed in CI (14 passed)

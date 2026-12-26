@@ -159,7 +159,7 @@ Useful scripts:
 | Script | What it does |
 | --- | --- |
 | `npm run dev` | API + Vite together |
-| `npm run build` | `tsc --noEmit` then the production bundle + service worker |
+| `npm run build` | `tsc --noEmit` then the production bundle + service worker (production mode is pinned, so a stray `NODE_ENV` cannot leak dev-only code) |
 | `npm start` | API only (no hot reload) |
 | `npm test` | 109 unit / API / component tests |
 | `npm run test:pg` | PostgreSQL integration suite (PGlite over TCP, or `TEST_DATABASE_URL`) |
@@ -395,7 +395,7 @@ All errors share the shape `{ "error": { "code": "...", "message": "...", "detai
 ## Tests and what has been verified
 
 ```text
-npm test             →  130 passed  (12 files; 4 Postgres cases skipped by design)
+npm test             →  131 passed  (12 files; 4 Postgres cases skipped by design)
 npm run test:pg      →  4 passed    (incl. re-seed idempotency against real SQL)
 npm run typecheck    →  clean (client, server, shared, tests, and the Playwright specs)
 npm run build        →  clean production build + service worker
