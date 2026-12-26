@@ -47,6 +47,11 @@ import { Badge, Button, Field, Input, Select, Switch, Textarea } from '@/compone
 import { EmptyState, ErrorState, InlineError, PageLoader } from '@/components/ui/feedback';
 import { Modal } from '@/components/ui/Modal';
 
+/** Development-only credential hint: production staff passwords live in the environment. */
+const SIGN_IN_HINT = import.meta.env.DEV
+  ? 'Sign in with the admin demo account (admin@slicecraft.dev / Admin1234).'
+  : 'Sign in with an admin account. Staff credentials are managed in the deployment environment.';
+
 const TABS = [
   { id: 'overview', label: 'Overview', icon: BarChart3 },
   { id: 'menu', label: 'Menu', icon: ChefHat },
@@ -74,7 +79,7 @@ export default function Admin() {
         <EmptyState
           icon={<LayoutDashboard className="mx-auto h-9 w-9 text-muted" />}
           title="Admin access only"
-          description="Sign in with the admin demo account (admin@slicecraft.dev / Admin1234)."
+          description={SIGN_IN_HINT}
           action={
             <Link to="/login?next=/admin">
               <Button>Sign in</Button>
@@ -91,7 +96,7 @@ export default function Admin() {
         <EmptyState
           icon={<LayoutDashboard className="mx-auto h-9 w-9 text-muted" />}
           title="You need the admin role"
-          description={`Signed in as ${user.role.toLowerCase()}. Use the demo admin account to manage the store.`}
+          description={`Signed in as ${user.role.toLowerCase()}. Ask an admin to grant this account the ADMIN role.`}
           action={
             <Link to="/menu">
               <Button size="sm">Back to the menu</Button>

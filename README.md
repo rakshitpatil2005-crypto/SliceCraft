@@ -164,21 +164,62 @@ Useful scripts:
 | `npm test` | 109 unit / API / component tests |
 | `npm run test:pg` | PostgreSQL integration suite (PGlite over TCP, or `TEST_DATABASE_URL`) |
 | `npm run test:e2e` | 14 Playwright journeys (needs `npx playwright install chromium`) |
-| `npm run db:migrate` / `db:seed` / `db:reset` | Schema and demo data |
+| `npm run db:migrate` / `db:seed` / `db:reset` | Schema and demo data (`db:seed` is insert-only) |
+| `npm run db:seed -- --force` | Also refreshes seed-owned definitions (catalogue copy/prices, coupon rules, seeded password hashes) |
+| `npm run check:bundle` | Scans `dist/` for private demo passwords (needs a build first) |
 | `npm run icons` | Regenerates menu illustrations, favicon and PWA icons |
+
+## Seeding and restarts
+
+`SEED_ON_START` runs on every boot, so seeding has to be safe to repeat. It is:
+
+* **Insert-only.** `seed()` inserts what is missing and never updates an existing row. On a Postgres store it is
+  `ON CONFLICT DO NOTHING` per table; in the in-memory store an existing email/slug/name/code is skipped.
+  Re-running it cannot create duplicates, revert an admin's price or description edit, re-enable a coupon someone
+  paused in the studio, or reset stock and availability. Restarts against a store that already has users skip
+  seeding entirely.
+* **Off by default in production.** `SEED_ON_START` defaults to `true` in development and to `false` in
+  production — a production deployment seeds only when you set `SEED_ON_START=true` on purpose.
+* **Opt-in refresh only.** `npm run db:seed -- --force` (or `SEED_FORCE=true`) restores the definitions the seed
+  owns — catalogue copy and pricing, topping prices, coupon rules, and the seeded accounts' password hashes
+  (useful when you rotate `SEED_*_PASSWORD`). Even then it leaves live state alone: stock, availability, loyalty
+  points, roles and coupon usage counts.
+* **Guarded by tests.** `tests/server/seedIdempotency.test.ts` (memory store) and the last case in
+  `tests/server/postgres.test.ts` (real SQL, run against PostgreSQL in CI) edit a price, a stock level, a coupon
+  and a password, then seed twice and assert nothing was lost or duplicated.
 
 ## Demo logins
 
-Seeded by `npm run db:seed` (or on boot with `SEED_ON_START=true`) and listed as one-tap buttons on the login
-screen. **Change or remove them before a public launch.**
+Seeded by `npm run db:seed` (or on boot with `SEED_ON_START=true`).
+
+**Only the customer demo login is public.** It is the one account a reviewer needs, and its password is in
+`shared/demo.ts`, so it also ships in the bundle.
 
 | Role | Email | Password |
 | --- | --- | --- |
-| Customer | `customer@slicecraft.dev` | `Slice1234` |
-| Customer 2 | `priya@slicecraft.dev` | `Craft1234` |
-| Kitchen | `kitchen@slicecraft.dev` | `Kitchen1234` |
-| Rider | `rider@slicecraft.dev` | `Rider1234` |
-| Admin | `admin@slicecraft.dev` | `Admin1234` |
+| Customer (public) | `customer@slicecraft.dev` | `Slice1234` |
+
+**Staff accounts are not public.** Kitchen, rider and admin passwords must come from the environment:
+
+| Variable | Role | Production |
+| --- | --- | --- |
+| `SEED_KITCHEN_PASSWORD` | `kitchen@slicecraft.dev` | **required** (≥ 12 chars) |
+| `SEED_RIDER_PASSWORD` | `rider@slicecraft.dev` | **required** (≥ 12 chars) |
+| `SEED_ADMIN_PASSWORD` | `admin@slicecraft.dev` | **required** (≥ 12 chars) |
+| `SEED_CUSTOMER_PASSWORD` | `customer@slicecraft.dev` | optional override |
+| `SEED_CUSTOMER2_PASSWORD` | `priya@slicecraft.dev` | optional; otherwise a random unusable password |
+
+Behaviour, all enforced in `server/seedCredentials.ts` and covered by tests:
+
+* With `NODE_ENV=production` and any of the three staff variables missing, seeding **refuses to run** (the CLI
+  exits 1 and `npm start` exits 1 on the failed bootstrap) instead of falling back to `Kitchen1234`/`Admin1234`.
+  The error names every missing variable.
+* Any staff password equal to a public demo password, or shorter than 12 characters, is rejected.
+* Development keeps the documented defaults so `npm run dev`, the tests and the Playwright suite need no setup.
+* The client only renders one-tap **staff** buttons in development: they come from
+  `src/lib/devStaffLogins.ts` via a dynamic `import()` guarded by `import.meta.env.DEV`, so a production build
+  contains no staff password. `npm run check:bundle` (run by CI right after `npm run build`) greps `dist/` and
+  fails the build if one ever appears; the public customer password is the only one allowed to ship.
 
 ---
 
@@ -193,7 +234,12 @@ Every variable the app reads (copy `.env.example`):
 | `NODE_ENV` | No | `production` on Vercel |
 | `PORT` | No | `3001` locally; Vercel ignores it |
 | `DATA_STORE` | No | `postgres` \| `memory`. Defaults to `postgres` when `DATABASE_URL` is set |
-| `SEED_ON_START` | No | `true` seeds catalogue + demo users when the store is empty; `false` for a managed DB |
+| `SEED_ON_START` | No | Seeds catalogue + demo users when the store is empty. Defaults to `false` in production (opt-in with `SEED_ON_START=true`), `true` in development |
+| `SEED_CUSTOMER_PASSWORD` | No | Overrides the public customer demo password |
+| `SEED_CUSTOMER2_PASSWORD` | No | Overrides the second demo customer; otherwise a random unusable password in production |
+| `SEED_KITCHEN_PASSWORD` | Production seeding | Private kitchen password, ≥ 12 chars — never the demo value |
+| `SEED_RIDER_PASSWORD` | Production seeding | Private rider password, ≥ 12 chars |
+| `SEED_ADMIN_PASSWORD` | Production seeding | Private admin password, ≥ 12 chars |
 | `SESSION_DAYS` | No | `7` — cookie lifetime |
 | `RAZORPAY_KEY_ID` | Payments | `rzp_test_...` — empty ⇒ simulator |
 | `RAZORPAY_KEY_SECRET` | Payments | Test secret — empty ⇒ simulator |
@@ -247,7 +293,10 @@ Never commit `.env`. `.gitignore` already excludes it.
    | `JWT_SECRET` | `openssl rand -hex 32` output |
    | `NODE_ENV` | `production` |
    | `DATA_STORE` | `postgres` |
-   | `SEED_ON_START` | `true` (first deploy; set `false` afterwards if you manage data) |
+   | `SEED_ON_START` | `true` for the first deploy, then `false` (it is opt-in in production) |
+   | `SEED_KITCHEN_PASSWORD` | a private password of 12+ characters (required while seeding) |
+   | `SEED_RIDER_PASSWORD` | a private password of 12+ characters (required while seeding) |
+   | `SEED_ADMIN_PASSWORD` | a private password of 12+ characters (required while seeding) |
    | `RAZORPAY_KEY_ID` | `rzp_test_...` (or leave empty for the simulator) |
    | `RAZORPAY_KEY_SECRET` | test secret (or empty) |
    | `RAZORPAY_WEBHOOK_SECRET` | the webhook secret from step 2 |
@@ -346,11 +395,12 @@ All errors share the shape `{ "error": { "code": "...", "message": "...", "detai
 ## Tests and what has been verified
 
 ```text
-npm test           →  109 passed  (8 files; 3 Postgres cases skipped by design)
-npm run test:pg    →  3 passed    (real PostgreSQL execution of migrations + SQL layer)
-npm run typecheck  →  clean (client, server, shared, tests, and the Playwright specs)
-npm run build      →  clean production build + service worker
-npm run test:e2e   →  14 passed  (10 journeys on desktop Chrome + 4 role logins)
+npm test             →  130 passed  (12 files; 4 Postgres cases skipped by design)
+npm run test:pg      →  4 passed    (incl. re-seed idempotency against real SQL)
+npm run typecheck    →  clean (client, server, shared, tests, and the Playwright specs)
+npm run build        →  clean production build + service worker
+npm run check:bundle →  no private demo password in dist/
+npm run test:e2e     →  14 passed   (10 journeys on desktop Chrome + 4 role logins)
 ```
 
 | Suite | File | Covers |
@@ -363,7 +413,11 @@ npm run test:e2e   →  14 passed  (10 journeys on desktop Chrome + 4 role login
 | Screens | `tests/client/pages.test.tsx` | renders all 12 screens against the real DTO contract (type-checked fixtures) inside jsdom |
 | Stores | `tests/client/stores.test.ts` | cart merge/clamp/payload, UI theme + cart pulse, toasts |
 | Motion guards | `tests/client/motion.test.tsx` | confetti no-ops without a 2D canvas (regression test for a CI-only uncaught timer error) instead of throwing, and still fires when a context exists |
-| Postgres | `tests/server/postgres.test.ts` | applies `prisma/migrations` to a real server, seeds, runs a full order → payment → kitchen → rider → delivery, asserts the payments table stays at one row for an idempotent replay, and checks cancellation restores stock |
+| Seeding | `tests/server/seedIdempotency.test.ts` | re-seeding never duplicates rows, keeps admin edits (price, availability, stock, coupon pause, roles, loyalty) and only rotates password hashes with `force` |
+| Credentials | `tests/server/seedCredentials.test.ts` | development defaults, production staff passwords from the environment, refusal when one is missing (naming every variable), rejection of public/short passwords, random unusable password for the second demo customer |
+| CI contract | `tests/ci/workflow.test.ts` | the Playwright step is `continue-on-error` **and** a later step re-fails the job; annotations/artifacts run with `if: always()`; the bundle scan runs after the build |
+| Demo logins | `tests/client/demoLogins.test.tsx` | the customer one-tap login is always present with its public credentials; staff one-tap buttons only load in development |
+| Postgres | `tests/server/postgres.test.ts` | applies `prisma/migrations` to a real server, seeds, runs a full order → payment → kitchen → rider → delivery, asserts the payments table stays at one row for an idempotent replay, checks cancellation restores stock, and re-seeds twice to prove no row is duplicated or reverted |
 
 `npm run test:pg` needs no database: it boots **PGlite** (PostgreSQL compiled to WASM) behind a TCP socket and
 talks to it with the same `pg` driver used in production. Point `TEST_DATABASE_URL` at a scratch Postgres to
@@ -376,6 +430,9 @@ run it against a real server instead (CI does exactly that with a `postgres:16` 
 * a duplicate `Idempotency-Key` returns the existing order (`200`, `reused: true`) instead of a new one.
 * a real PostgreSQL 16.2 instance accepted the migrations, the seed and the same flow (see `test:pg`).
 * the production build serves `/`, `/menu`, `/images/*.svg`, `/icons/*.png` and proxies `/api/health`.
+* a production-mode API (`NODE_ENV=production`, `SEED_ON_START=true`) with private staff passwords in the
+  environment: `kitchen@slicecraft.dev`/`Kitchen1234` and `admin@slicecraft.dev`/`Admin1234` return **401**, the
+  env passwords return **200**, and `customer@slicecraft.dev`/`Slice1234` still works (the public demo login).
 
 **End-to-end suite (executed in CI):**
 
@@ -441,4 +498,17 @@ docs/                    architecture + database diagrams
   for strict global limits.
 * **Stock is not a full inventory system.** It is decremented per menu item and per topping inside the order
   transaction, which is enough for a demo but does not model suppliers or wastage.
-* **Demo passwords are public** in this README and on the login screen. Delete or rotate them before launch.
+* **Only the customer demo login is public.** It is documented above, it is the single one-tap button a
+  production build renders, and its password is the only demo password in `dist/`. Staff accounts are seeded
+  from `SEED_KITCHEN_PASSWORD` / `SEED_RIDER_PASSWORD` / `SEED_ADMIN_PASSWORD` (production refuses to seed
+  without them), and the one-tap staff buttons exist only in development. Two caveats remain: the customer
+  account still holds demo order history, and `SEED_*` values live in the hosting provider's env store — rotate
+  them there and re-run `npm run db:seed -- --force` to apply a new hash.
+* **Seeding is insert-only, not a migration tool.** Running `db:seed` never rewrites your data, but it also will
+  not delete anything you remove from `server/seedData.ts`; `db:seed -- --force` refreshes definitions, and
+  `npm run db:reset` is the destructive option.
+* **The CI gate was verified against GitHub, not simulated.** Run
+  [51930323844](https://github.com/rakshitpatil2005-crypto/SliceCraft/actions/runs/51930323844) shows the
+  `verify` job green and `Playwright end-to-end` red with the gate step's "Process completed with exit code 1":
+  `continue-on-error` on the Playwright step only buys the reporting steps a chance to run.
+  `tests/ci/workflow.test.ts` now fails if that gate step is ever removed or reordered.

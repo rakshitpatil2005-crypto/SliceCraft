@@ -266,6 +266,22 @@ export interface SeedInput {
   coupons: Omit<CouponRecord, 'createdAt' | 'usedCount'>[];
 }
 
+/**
+ * How `seed()` treats rows that already exist.
+ *
+ * Default (`false`) is *insert-only*: existing users, catalogue rows, toppings and
+ * coupons are never touched, so booting with SEED_ON_START=true on every restart
+ * cannot revert an admin's price edit, re-enable a paused coupon or reset stock.
+ *
+ * `force` is opt-in (only `npm run db:seed -- --force`) and refreshes the *definitions*
+ * the seed owns — catalogue copy/pricing, topping prices, coupon rules and the seeded
+ * accounts' password hashes. It still never touches stock, availability, loyalty
+ * points, roles or coupon usage.
+ */
+export interface SeedOptions {
+  force?: boolean;
+}
+
 export class InsufficientStockError extends Error {
   readonly details: { kind: 'menu' | 'topping'; id: string; name: string }[];
   constructor(details: { kind: 'menu' | 'topping'; id: string; name: string }[]) {
@@ -288,7 +304,7 @@ export interface Store {
   readonly kind: 'memory' | 'postgres';
   init(): Promise<void>;
   reset(): Promise<void>;
-  seed(input: SeedInput): Promise<void>;
+  seed(input: SeedInput, options?: SeedOptions): Promise<void>;
 
   createUser(input: NewUser): Promise<UserRecord>;
   findUserByEmail(email: string): Promise<UserRecord | null>;

@@ -1,12 +1,14 @@
 import bcrypt from 'bcryptjs';
 import { getDatabaseUrl } from '../db';
+import { env } from '../env';
 import { logger } from '../logger';
-import { DEMO_EMAILS, DEMO_PASSWORDS } from '@shared/demo';
+import { DEMO_EMAILS } from '@shared/demo';
 import { buildSeedInput } from '../seedData';
 import { seedDemoActivity } from '../seedActivity';
+import { resolveSeedPasswords, type ResolvedSeedPasswords, type SeedPasswordRole } from '../seedCredentials';
 import { MemoryStore } from './memory';
 import { PostgresStore } from './postgres';
-import type { SeedInput, Store } from './types';
+import type { SeedInput, SeedOptions, Store } from './types';
 
 export const BCRYPT_ROUNDS = process.env.NODE_ENV === 'test' ? 8 : 10;
 
@@ -29,12 +31,12 @@ export function setStore(next: Store | null): void {
   store = next;
 }
 
-export async function buildSeedUsers(): Promise<SeedInput['users']> {
+export async function buildSeedUsers(passwords: Record<SeedPasswordRole, string>): Promise<SeedInput['users']> {
   const accounts = [
     {
       name: 'Aarav Sharma',
       email: DEMO_EMAILS.customer,
-      password: DEMO_PASSWORDS.customer,
+      password: passwords.customer,
       role: 'CUSTOMER' as const,
       phone: '9876543210',
       loyaltyPoints: 240,
@@ -42,7 +44,7 @@ export async function buildSeedUsers(): Promise<SeedInput['users']> {
     {
       name: 'Priya Nair',
       email: DEMO_EMAILS.customer2,
-      password: DEMO_PASSWORDS.customer2,
+      password: passwords.customer2,
       role: 'CUSTOMER' as const,
       phone: '9822001144',
       loyaltyPoints: 80,
@@ -50,7 +52,7 @@ export async function buildSeedUsers(): Promise<SeedInput['users']> {
     {
       name: 'Kitchen Crew',
       email: DEMO_EMAILS.kitchen,
-      password: DEMO_PASSWORDS.kitchen,
+      password: passwords.kitchen,
       role: 'KITCHEN' as const,
       phone: '9900112233',
       loyaltyPoints: 0,
@@ -58,7 +60,7 @@ export async function buildSeedUsers(): Promise<SeedInput['users']> {
     {
       name: 'Rahul the Rider',
       email: DEMO_EMAILS.rider,
-      password: DEMO_PASSWORDS.rider,
+      password: passwords.rider,
       role: 'RIDER' as const,
       phone: '9812345678',
       loyaltyPoints: 0,
@@ -66,7 +68,7 @@ export async function buildSeedUsers(): Promise<SeedInput['users']> {
     {
       name: 'Studio Admin',
       email: DEMO_EMAILS.admin,
-      password: DEMO_PASSWORDS.admin,
+      password: passwords.admin,
       role: 'ADMIN' as const,
       phone: '9800000000',
       loyaltyPoints: 0,
@@ -85,33 +87,58 @@ export async function buildSeedUsers(): Promise<SeedInput['users']> {
   );
 }
 
-export async function buildSeed(): Promise<SeedInput> {
-  return { ...buildSeedInput(), users: await buildSeedUsers() };
+/** Demo credentials resolved from the environment (production refuses public staff passwords). */
+export function seedCredentials(source: NodeJS.ProcessEnv = process.env): ResolvedSeedPasswords {
+  return resolveSeedPasswords(source, { production: env.nodeEnv === 'production' });
+}
+
+export async function buildSeed(credentials: ResolvedSeedPasswords = seedCredentials()): Promise<SeedInput> {
+  return { ...buildSeedInput(), users: await buildSeedUsers(credentials.passwords) };
 }
 
 /**
- * Seeds catalogue + demo logins. Safe to run repeatedly: inserts are idempotent.
- * With `force` the catalogue stock/prices are refreshed too.
+ * Seeds catalogue + demo logins.
+ *
+ * Idempotent by construction: the default mode is insert-only, so re-running it
+ * (on every boot with SEED_ON_START=true, or by hand) can never duplicate rows or
+ * overwrite an admin's edits. `force` is opt-in and refreshes seed-owned
+ * definitions only — see SeedOptions.
  */
-export async function ensureSeeded(target: Store = getStore()): Promise<void> {
-  const seed = await buildSeed();
-  await target.seed(seed);
-  logger.info('store seeded', { store: target.kind });
+export async function ensureSeeded(target: Store = getStore(), options: SeedOptions = {}): Promise<void> {
+  const credentials = seedCredentials();
+  const seed = await buildSeed(credentials);
+  await target.seed(seed, options);
+  logger.info('store seeded', {
+    store: target.kind,
+    force: Boolean(options.force),
+    passwordsFromEnv: credentials.fromEnv,
+    randomizedPasswords: credentials.randomized,
+  });
 }
 
 export async function bootstrapStore(): Promise<Store> {
   const target = getStore();
   await target.init();
-  if (process.env.SEED_ON_START !== 'false') {
-    if (target.kind === 'memory') {
-      await ensureSeeded(target);
-      await seedDemoActivity(target);
-    } else {
-      const existing = await target.listUsers();
-      if (existing.length === 0) {
-        await ensureSeeded(target);
-      }
-    }
+
+  if (!env.enableDemoSeed) {
+    logger.info('seed disabled', { store: target.kind, reason: 'SEED_ON_START' });
+    return target;
   }
+
+  if (target.kind === 'memory') {
+    // Process-local store: always empty at boot, and the demo order history is the point.
+    await ensureSeeded(target);
+    await seedDemoActivity(target);
+    return target;
+  }
+
+  const existing = await target.listUsers();
+  if (existing.length > 0) {
+    // Never re-seed a store that already holds data: restarts must not overwrite it.
+    logger.info('seed skipped: store already populated', { store: target.kind, users: existing.length });
+    return target;
+  }
+
+  await ensureSeeded(target);
   return target;
 }

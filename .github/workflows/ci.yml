@@ -34,6 +34,11 @@ jobs:
       - name: Production build
         run: npm run build
 
+      # Only the customer demo login is public. This fails the build if a staff
+      # password ever ends up in dist/ (see scripts/check-bundle-secrets.mjs).
+      - name: Check the production bundle for private demo passwords
+        run: npm run check:bundle
+
       - name: Unit, API and component tests
         run: npm test -- --reporter=verbose
 
@@ -74,6 +79,9 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 
+      # continue-on-error keeps the reporting steps below reachable; the last step
+      # in this job re-fails it whenever the suite did not pass, so a red Playwright
+      # test can never be masked by a green job.
       - name: Run end-to-end suite (in-memory store, simulated payments)
         id: e2e
         continue-on-error: true
