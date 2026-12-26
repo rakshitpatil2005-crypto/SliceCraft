@@ -2,23 +2,26 @@
 /**
  * Bundles the Vercel serverless entrypoint into `api/index.js` as CommonJS.
  *
- * Why this exists: `@vercel/node` compiles `api/*.ts` itself, but the emitted file
- * is an ES module while this package is CommonJS, so Node refuses to start it:
+ * Why this exists: when Vercel compiles `api/*.ts` itself it preserves the ES module
+ * syntax of the source (this repo's tsconfig uses `"module": "ESNext"`), while the
+ * package is CommonJS, so Node refuses to start the function:
  *
  *   Warning: Failed to load the ES module: /var/task/api/index.js.
  *   Make sure to set "type": "module" in package.json or use .mjs
  *
- * Rather than flipping the whole repo to ESM (which would ripple through Vite,
- * Vitest, Playwright, tailwind and the scripts), we ship a single CommonJS file:
- * our own modules are bundled, `node_modules` imports stay `require()` calls, and
- * Vercel only ever sees plain CJS at `api/index.js`.
+ * Switching the whole repo to ESM would then demand extensions on every relative
+ * import (and would ripple through Vite, Vitest, Playwright and the scripts), so we
+ * ship one prebuilt CommonJS file instead: our own modules are bundled, `node_modules`
+ * imports stay `require()` calls, and Vercel only ever runs plain CJS.
  *
- *   npm run build:api
+ * `api/index.js` is **committed** — Vercel has to find the function file in the
+ * repository, and a build artifact that only exists after a build is not good enough.
+ * The output is deterministic, so:
  *
- * Runs as part of `npm run build`, and by tests/deploy/apiFunction.test.ts, which
- * loads the artifact with plain Node and serves real requests through it.
+ *   npm run build:api            regenerate it (part of `npm run build`)
+ *   npm run build:api -- --check fail if the committed file is stale (CI)
  */
-import { rmSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 let build;
@@ -35,12 +38,14 @@ try {
 }
 
 const OUT = 'api/index.js';
+const TMP = 'api/.index.build.js';
+const check = process.argv.includes('--check');
 
-rmSync(OUT, { force: true });
+rmSync(TMP, { force: true });
 
 const result = await build({
   entryPoints: ['server/vercel.ts'],
-  outfile: OUT,
+  outfile: TMP,
   bundle: true,
   platform: 'node',
   format: 'cjs',
@@ -52,13 +57,46 @@ const result = await build({
   legalComments: 'none',
   logLevel: 'warning',
   metafile: true,
+  banner: {
+    js: [
+      '/**',
+      ' * GENERATED FILE — do not edit by hand.',
+      ' *',
+      ' * `npm run build:api` bundles server/vercel.ts into this CommonJS file, which is',
+      ' * the function Vercel runs (see vercel.json → functions / rewrites). It is',
+      ' * committed so the function file exists in the repository itself.',
+      ' * Source of truth: server/vercel.ts',
+      ' */',
+    ].join('\n'),
+  },
   // esbuild marks the entry's default export as `exports.default`; Vercel accepts
-  // either shape, but exporting the handler itself keeps `require(api)(req,res)`
-  // working for the smoke test below and for `vercel dev`.
+  // either shape, but exporting the handler itself keeps `require(api)(req, res)`
+  // working for the smoke test and for `vercel dev`.
   footer: {
     js: 'const __handler = module.exports.default ?? module.exports; module.exports = __handler; module.exports.default = __handler;',
   },
 });
 
 const bytes = Object.values(result.metafile.outputs).reduce((total, output) => total + output.bytes, 0);
+const fresh = readFileSync(TMP, 'utf8');
+
+if (check) {
+  let committed = '';
+  try {
+    committed = readFileSync(OUT, 'utf8');
+  } catch {
+    rmSync(TMP, { force: true });
+    console.error(`build-api --check: ${OUT} is missing. Run npm run build:api and commit it.`);
+    process.exit(1);
+  }
+  rmSync(TMP, { force: true });
+  if (fresh !== committed) {
+    console.error(`build-api --check: ${OUT} is stale. Run npm run build:api and commit the result.`);
+    process.exit(1);
+  }
+  console.log(`build-api --check: ${OUT} matches the current source`);
+  process.exit(0);
+}
+
+renameSync(TMP, OUT);
 console.log(`build-api: wrote ${path.resolve(OUT)} (${(bytes / 1024).toFixed(1)} KiB, CommonJS)`);

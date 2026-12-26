@@ -28,10 +28,11 @@ const runNode = (args: string[], env: NodeJS.ProcessEnv = {}) =>
   });
 
 describe('the Vercel serverless function', () => {
-  it('builds to a CommonJS file at api/index.js', () => {
-    const output = runNode(['scripts/build-api.mjs']);
-    expect(output).toMatch(/CommonJS/);
-    expect(existsSync('api/index.js')).toBe(true);
+  it('keeps a committed CommonJS function at api/index.js that matches the source', () => {
+    expect(existsSync('api/index.js'), 'api/index.js must be committed — Vercel looks for it in the repo').toBe(true);
+    // Rebuild in memory and compare: a stale artifact would deploy old code.
+    const output = runNode(['scripts/build-api.mjs', '--check']);
+    expect(output).toMatch(/matches the current source/);
     expect(statSync('api/index.js').size).toBeGreaterThan(10_000);
 
     const bundle = repoFile('api/index.js');
@@ -46,6 +47,7 @@ describe('the Vercel serverless function', () => {
     const pkg = JSON.parse(repoFile('package.json')) as { type?: string; scripts: Record<string, string> };
     expect(pkg.type).toBe('commonjs');
     expect(pkg.scripts['build:api']).toContain('build-api.mjs');
+    expect(pkg.scripts['check:api']).toContain('--check');
     // `npm run build` must emit the function too, otherwise Vercel deploys a repo
     // without api/index.js.
     expect(pkg.scripts.build).toContain('build-api.mjs');

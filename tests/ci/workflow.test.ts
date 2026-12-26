@@ -88,6 +88,13 @@ describe('private credentials never reach the bundle', () => {
     expect(pkg.scripts['check:bundle']).toBe('node scripts/check-bundle-secrets.mjs');
   });
 
+  it('fails CI when the committed Vercel function is stale', () => {
+    const buildIndex = indexOfStep('npm run build');
+    const checkIndex = indexOfStep('npm run check:api');
+    expect(checkIndex, 'the api artifact check must run in CI').toBeGreaterThan(buildIndex);
+    expect(readPackage().scripts['check:api']).toBe('node scripts/build-api.mjs --check');
+  });
+
   it('pins the client build to production mode', () => {
     // CI exports NODE_ENV=test for the test steps. Vite inherits it, and with
     // DEV=true the dev-only staff logins stay in dist/ — the scanner above caught

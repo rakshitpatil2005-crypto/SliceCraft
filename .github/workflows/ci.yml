@@ -39,6 +39,11 @@ jobs:
       - name: Check the production bundle for private demo passwords
         run: npm run check:bundle
 
+      # api/index.js is committed because Vercel looks for the function in the repo.
+      # This fails if the committed artifact drifted from server/vercel.ts.
+      - name: Check the Vercel function artifact is up to date
+        run: npm run check:api
+
       - name: Unit, API and component tests
         run: npm test -- --reporter=verbose
 

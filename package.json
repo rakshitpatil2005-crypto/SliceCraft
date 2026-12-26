@@ -30,6 +30,7 @@
     "test:pg": "vitest run --config vitest.pg.config.ts",
     "check:bundle": "node scripts/check-bundle-secrets.mjs",
     "build:api": "node scripts/build-api.mjs",
+    "check:api": "node scripts/build-api.mjs --check",
     "smoke:api": "node scripts/smoke-api.mjs"
   },
   "dependencies": {

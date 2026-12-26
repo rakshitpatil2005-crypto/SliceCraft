@@ -160,7 +160,8 @@ Useful scripts:
 | --- | --- |
 | `npm run dev` | API + Vite together |
 | `npm run build` | typecheck → client bundle + service worker → `api/index.js` (production mode is pinned, so a stray `NODE_ENV` cannot leak dev-only code) |
-| `npm run build:api` | Builds only the Vercel function (`server/vercel.ts` → `api/index.js`, CommonJS) |
+| `npm run build:api` | Rebuilds the Vercel function (`server/vercel.ts` → `api/index.js`, CommonJS, committed) |
+| `npm run check:api` | Fails if the committed `api/index.js` drifted from its source (CI runs this) |
 | `npm run smoke:api` | Serves `api/index.js` with plain Node and checks health → menu → signup → sign-in → order |
 | `npm start` | API only (no hot reload) |
 | `npm test` | 109 unit / API / component tests |
@@ -398,18 +399,28 @@ All errors share the shape `{ "error": { "code": "...", "message": "...", "detai
 
 **`Warning: Failed to load the ES module: /var/task/api/index.js` … `process exited with exit status: 1`**
 
-This package is CommonJS (`"type": "commonjs"`), and the function Vercel runs is a **CommonJS** file that the build
-generates: `npm run build` → `scripts/build-api.mjs` → `api/index.js`. If you see this warning, an old `api/index.ts`
-(or a hand-edited `api/`) is being picked up instead. Fix:
+This package is CommonJS (`"type": "commonjs"`) and the function Vercel runs is the **committed CommonJS file**
+`api/index.js`, built from `server/vercel.ts` by `scripts/build-api.mjs`. Vercel only ever finds plain CJS there, so
+Node cannot mistake it for an ES module.
+
+Why it is committed rather than generated during the build: Vercel looks for the function file **in the repository**.
+A first attempt that generated `api/index.js` only during `npm run build` failed the deployment, because nothing in
+`api/` existed when the project was analysed.
 
 ```bash
-rm -rf api dist .vercel && npm run build      # regenerates api/index.js
-npm run smoke:api                             # loads it with plain Node, like Vercel does
+npm run build:api    # rebuild api/index.js after changing server/vercel.ts (or any server code)
+npm run check:api    # what CI does: fails if the committed artifact is stale
+npm run smoke:api    # loads it with plain Node and runs a visitor journey
 ```
 
 Then redeploy with **Settings → General → Build & Development Settings → Build Command** left empty (it comes from
 `vercel.json`). `npm test` runs the same check on every push (`tests/deploy/apiFunction.test.ts`), so this cannot
 regress silently.
+
+**`api/index.js` looks like generated code and I do not want it in git**
+
+It is, and it has to be: it is the file Vercel executes. `npm run check:api` fails CI when it drifts from
+`server/vercel.ts`, and it is regenerated deterministically (same input → same bytes) by `npm run build`.
 
 **`sh: 1: tsc: command not found` during the Vercel build**
 
@@ -435,7 +446,7 @@ the store was never seeded.
 ## Tests and what has been verified
 
 ```text
-npm test             →  142 passed  (14 files; 4 Postgres cases skipped by design)
+npm test             →  143 passed  (14 files; 4 Postgres cases skipped by design)
 npm run test:pg      →  4 passed    (incl. re-seed idempotency against real SQL)
 npm run typecheck    →  clean (client, server, shared, tests, and the Playwright specs)
 npm run build        →  clean production build + service worker
@@ -458,7 +469,7 @@ npm run test:e2e     →  14 passed   (10 journeys on desktop Chrome + 4 role lo
 | CI contract | `tests/ci/workflow.test.ts` | the Playwright step is `continue-on-error` **and** a later step re-fails the job; annotations/artifacts run with `if: always()`; the bundle scan runs after the build |
 | Demo logins | `tests/client/demoLogins.test.tsx` | the customer one-tap login is always present with its public credentials; staff one-tap buttons only load in development |
 | API client | `tests/client/api.test.ts` | a crashed function (HTML 500), a 503 while booting, an HTML body with a 200 and an offline network all become friendly messages — never a raw JSON parse error |
-| Deployment | `tests/deploy/apiFunction.test.ts` | builds `api/index.js` the way the deploy does, asserts it is CommonJS (no `import`/`export` left), loads it with plain Node and serves a full visitor journey: health → menu → reviews → signup → sign in → address → order |
+| Deployment | `tests/deploy/apiFunction.test.ts` | asserts the committed `api/index.js` matches its source (`--check`), is CommonJS (no `import`/`export` left), loads it with plain Node and serves a full visitor journey: health → menu → reviews → signup → sign in → address → order |
 | Postgres | `tests/server/postgres.test.ts` | applies `prisma/migrations` to a real server, seeds, runs a full order → payment → kitchen → rider → delivery, asserts the payments table stays at one row for an idempotent replay, checks cancellation restores stock, and re-seeds twice to prove no row is duplicated or reverted |
 
 `npm run test:pg` needs no database: it boots **PGlite** (PostgreSQL compiled to WASM) behind a TCP socket and
@@ -505,7 +516,7 @@ run it against a real server instead (CI does exactly that with a `postgres:16` 
 ## Project layout
 
 ```
-api/index.js             generated at build time: the CommonJS function Vercel runs (gitignored)
+api/index.js             committed CommonJS build artifact: the function Vercel runs
 server/vercel.ts         the function source it is bundled from
 server/
   app.ts                 middleware, routers, error handling
