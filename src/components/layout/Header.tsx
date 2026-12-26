@@ -77,9 +77,6 @@ export function Header() {
       <div className="container-page flex h-16 items-center justify-between gap-3 sm:h-18">
         <div className="flex items-center gap-3">
           <Logo />
-          <Badge tone="brand" className="hidden md:inline-flex">
-            Demo ready
-          </Badge>
         </div>
 
         <nav className="hidden items-center gap-1 lg:flex" aria-label="Main">

@@ -100,7 +100,7 @@ Then reference the files here, e.g. `![Home](docs/screenshots/home.png)`.
 
 ![Architecture](docs/architecture.svg)
 
-* **One deployment.** `api/index.ts` exports the Express app as a Vercel Node function; the same app runs on
+* **One deployment.** `server/vercel.ts` is bundled to `api/index.js` (CommonJS) as a Vercel Node function; the same app runs on
   plain Node via `server/index.ts` for local development. Vite builds the SPA into `dist/`.
 * **Same-origin API.** The client calls `/api/...` relatively, so the session cookie is first-party and there
   is no CORS dance in production.
@@ -159,7 +159,9 @@ Useful scripts:
 | Script | What it does |
 | --- | --- |
 | `npm run dev` | API + Vite together |
-| `npm run build` | `tsc --noEmit` then the production bundle + service worker (production mode is pinned, so a stray `NODE_ENV` cannot leak dev-only code) |
+| `npm run build` | typecheck → client bundle + service worker → `api/index.js` (production mode is pinned, so a stray `NODE_ENV` cannot leak dev-only code) |
+| `npm run build:api` | Builds only the Vercel function (`server/vercel.ts` → `api/index.js`, CommonJS) |
+| `npm run smoke:api` | Serves `api/index.js` with plain Node and checks health → menu → signup → sign-in → order |
 | `npm start` | API only (no hot reload) |
 | `npm test` | 109 unit / API / component tests |
 | `npm run test:pg` | PostgreSQL integration suite (PGlite over TCP, or `TEST_DATABASE_URL`) |
@@ -231,7 +233,7 @@ Every variable the app reads (copy `.env.example`):
 | --- | --- | --- |
 | `DATABASE_URL` | Production | Neon **pooled** connection string, ends `?sslmode=require` |
 | `JWT_SECRET` | Production | `openssl rand -hex 32` — rotating it signs everyone out |
-| `NODE_ENV` | No | `production` on Vercel |
+| `NODE_ENV` | No | Leave unset on Vercel (functions already run in production mode); set it locally to test production behaviour |
 | `PORT` | No | `3001` locally; Vercel ignores it |
 | `DATA_STORE` | No | `postgres` \| `memory`. Defaults to `postgres` when `DATABASE_URL` is set |
 | `SEED_ON_START` | No | Seeds catalogue + demo users when the store is empty. Defaults to `false` in production (opt-in with `SEED_ON_START=true`), `true` in development |
@@ -291,7 +293,7 @@ Never commit `.env`. `.gitignore` already excludes it.
    | --- | --- |
    | `DATABASE_URL` | the Neon pooled string |
    | `JWT_SECRET` | `openssl rand -hex 32` output |
-   | `NODE_ENV` | `production` |
+   | ~~`NODE_ENV`~~ | **do not set it** — Vercel already runs functions with `NODE_ENV=production`, and setting it as a build variable makes `npm install` skip devDependencies (that is what produced `tsc: command not found`) |
    | `DATA_STORE` | `postgres` |
    | `SEED_ON_START` | `true` for the first deploy, then `false` (it is opt-in in production) |
    | `SEED_KITCHEN_PASSWORD` | a private password of 12+ characters (required while seeding) |
@@ -309,7 +311,7 @@ Never commit `.env`. `.gitignore` already excludes it.
 6. Point the Razorpay webhook at the production URL from step 2.3.
 7. Cookies are `Secure` in production, so **use the `https://` URL**, not a custom HTTP domain.
 
-> The API runs as a Vercel Node function (`api/index.ts`) with `maxDuration: 30`. Cold starts reconnect to
+> The API runs as a Vercel Node function (`api/index.js`, built from `server/vercel.ts` by `npm run build`) with `maxDuration: 30`. Cold starts reconnect to
 > Neon on demand; there is no build-time database access, so the build never fails because Neon is asleep.
 
 ---
@@ -392,10 +394,48 @@ All errors share the shape `{ "error": { "code": "...", "message": "...", "detai
 
 ---
 
+## Troubleshooting the deployment
+
+**`Warning: Failed to load the ES module: /var/task/api/index.js` … `process exited with exit status: 1`**
+
+This package is CommonJS (`"type": "commonjs"`), and the function Vercel runs is a **CommonJS** file that the build
+generates: `npm run build` → `scripts/build-api.mjs` → `api/index.js`. If you see this warning, an old `api/index.ts`
+(or a hand-edited `api/`) is being picked up instead. Fix:
+
+```bash
+rm -rf api dist .vercel && npm run build      # regenerates api/index.js
+npm run smoke:api                             # loads it with plain Node, like Vercel does
+```
+
+Then redeploy with **Settings → General → Build & Development Settings → Build Command** left empty (it comes from
+`vercel.json`). `npm test` runs the same check on every push (`tests/deploy/apiFunction.test.ts`), so this cannot
+regress silently.
+
+**`sh: 1: tsc: command not found` during the Vercel build**
+
+Something is installing with `NODE_ENV=production`, which makes npm skip devDependencies. Two guards are in place:
+`vercel.json` installs with `npm install --include=dev`, and `typescript` is a regular dependency. Also **remove
+`NODE_ENV` from your Vercel environment variables** — Vercel already runs functions in production mode, and setting
+it as a *build* variable is what triggers the skip. `npm run typecheck` now resolves the compiler from `node_modules`
+and prints this exact advice if it is missing.
+
+**The site shows `Unexpected token '<' … is not valid JSON`**
+
+That is the client receiving HTML (an error page) where it expected JSON — i.e. the function crashed. The client now
+shows a friendly message instead ("Something went wrong on our side…"), and `server/vercel.ts` answers a booting or
+misconfigured function with a JSON `503` you can read: check `https://YOUR-APP.vercel.app/api/health`, then the
+function logs for `DATABASE_URL` / `JWT_SECRET` / `SEED_*_PASSWORD`.
+
+**A fresh visitor cannot order**
+
+The menu comes from the database. On a brand-new Neon branch either run `SEED_ON_START=true` for the first deploy
+(or `npm run db:seed` against Neon) and then set it back to `false`; `GET /api/menu` returning `"items": []` means
+the store was never seeded.
+
 ## Tests and what has been verified
 
 ```text
-npm test             →  131 passed  (12 files; 4 Postgres cases skipped by design)
+npm test             →  142 passed  (14 files; 4 Postgres cases skipped by design)
 npm run test:pg      →  4 passed    (incl. re-seed idempotency against real SQL)
 npm run typecheck    →  clean (client, server, shared, tests, and the Playwright specs)
 npm run build        →  clean production build + service worker
@@ -417,6 +457,8 @@ npm run test:e2e     →  14 passed   (10 journeys on desktop Chrome + 4 role lo
 | Credentials | `tests/server/seedCredentials.test.ts` | development defaults, production staff passwords from the environment, refusal when one is missing (naming every variable), rejection of public/short passwords, random unusable password for the second demo customer |
 | CI contract | `tests/ci/workflow.test.ts` | the Playwright step is `continue-on-error` **and** a later step re-fails the job; annotations/artifacts run with `if: always()`; the bundle scan runs after the build |
 | Demo logins | `tests/client/demoLogins.test.tsx` | the customer one-tap login is always present with its public credentials; staff one-tap buttons only load in development |
+| API client | `tests/client/api.test.ts` | a crashed function (HTML 500), a 503 while booting, an HTML body with a 200 and an offline network all become friendly messages — never a raw JSON parse error |
+| Deployment | `tests/deploy/apiFunction.test.ts` | builds `api/index.js` the way the deploy does, asserts it is CommonJS (no `import`/`export` left), loads it with plain Node and serves a full visitor journey: health → menu → reviews → signup → sign in → address → order |
 | Postgres | `tests/server/postgres.test.ts` | applies `prisma/migrations` to a real server, seeds, runs a full order → payment → kitchen → rider → delivery, asserts the payments table stays at one row for an idempotent replay, checks cancellation restores stock, and re-seeds twice to prove no row is duplicated or reverted |
 
 `npm run test:pg` needs no database: it boots **PGlite** (PostgreSQL compiled to WASM) behind a TCP socket and
@@ -430,6 +472,9 @@ run it against a real server instead (CI does exactly that with a `postgres:16` 
 * a duplicate `Idempotency-Key` returns the existing order (`200`, `reused: true`) instead of a new one.
 * a real PostgreSQL 16.2 instance accepted the migrations, the seed and the same flow (see `test:pg`).
 * the production build serves `/`, `/menu`, `/images/*.svg`, `/icons/*.png` and proxies `/api/health`.
+* the deployed artifact, loaded by plain Node from `api/index.js` (the same file Vercel runs): `/api/health`,
+  `/api/menu`, `/api/reviews`, `/api/auth/me`, register → sign in → address → slot → order all answered, and the
+  Playwright suite adds a browser test where a brand-new visitor signs up and places a cash-on-delivery order.
 * a production-mode API (`NODE_ENV=production`, `SEED_ON_START=true`) with private staff passwords in the
   environment: `kitchen@slicecraft.dev`/`Kitchen1234` and `admin@slicecraft.dev`/`Admin1234` return **401**, the
   env passwords return **200**, and `customer@slicecraft.dev`/`Slice1234` still works (the public demo login).
@@ -460,7 +505,8 @@ run it against a real server instead (CI does exactly that with a `postgres:16` 
 ## Project layout
 
 ```
-api/index.ts             Vercel function entry (exports the Express app)
+api/index.js             generated at build time: the CommonJS function Vercel runs (gitignored)
+server/vercel.ts         the function source it is bundled from
 server/
   app.ts                 middleware, routers, error handling
   env.ts                 typed, validated environment
@@ -476,6 +522,9 @@ src/
   lib/                   api client, query hooks, formatting
 prisma/migrations/       hand-written SQL applied by scripts/migrate.ts
 scripts/migrate.ts       migration runner (no Prisma engine needed)
+scripts/build-api.mjs    bundles server/vercel.ts into api/index.js as CommonJS
+scripts/smoke-api.mjs    loads that bundle with plain Node and runs a visitor journey
+scripts/typecheck.mjs    runs the local tsc (typescript is a dependency, not a devDependency)
 scripts/generate-art.ts  generates menu illustrations, favicon and PWA icons (pure Node + zlib)
 tests/                   unit, API, component and Postgres suites
 e2e/                     Playwright journeys

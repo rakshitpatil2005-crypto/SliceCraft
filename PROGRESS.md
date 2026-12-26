@@ -8,7 +8,8 @@ Last full verification run:
 ```
 npm run typecheck   ✅ 0 errors (client, server, shared, tests, e2e)
 npm run build       ✅ built in ~8s (PWA precache 73 entries)
-npm test            ✅ 131 passed | 4 skipped (Postgres suite runs separately)
+npm test            ✅ 142 passed | 4 skipped (Postgres suite runs separately)
+npm run smoke:api   ✅ api/index.js loads with plain Node: health → menu → signup → sign-in → order
 npm run test:pg     ✅ 4 passed (incl. re-seed idempotency) against PGlite and real PostgreSQL 16
 npm run check:bundle ✅ no private demo password in dist/
 npm run test:e2e    ✅ 14 passed (10 desktop Chrome journeys + 4 role logins) — in CI
@@ -86,8 +87,9 @@ manual API flow     ✅ order → pay → kitchen → rider PIN → delivered �
 
 ## 8. Tests
 
-- [x] 131 tests: pricing, rules, auth, 35 API flow cases, stores, motion guards, components, all screens,
-      seed idempotency, seed credentials, the CI gate and the demo-login split
+- [x] 142 tests: pricing, rules, auth, 35 API flow cases, stores, motion guards, components, all screens,
+      seed idempotency, seed credentials, the CI gate, the demo-login split, the API error handling and the
+      Vercel function artifact
 - [x] 3 PostgreSQL integration tests (migrations, seed, full flow, stock restore) — PGlite and real PG 16.2
 - [x] Playwright specs for customer + kitchen + rider + admin journeys, executed in CI (14 passed)
 - [x] Role logins happen once in a `setup` project (API login → `e2e/.auth/*.json`), so the auth rate limit
@@ -103,7 +105,13 @@ manual API flow     ✅ order → pay → kitchen → rider PIN → delivered �
       them, and `npm run check:bundle` fails CI if one reaches `dist/`
 - [x] Seeding is insert-only (verified on the memory store and on real PostgreSQL); `--force` refreshes
       definitions only, and `SEED_ON_START` is opt-in in production
-- [x] `vercel.json` (Vite build, API function, SPA rewrites, cache headers)
+- [x] `vercel.json` (Vite build, CommonJS API function, SPA rewrites, cache headers, `--include=dev` install)
+- [x] Vercel function compiled to CommonJS `api/index.js` (no `"type": "module"` flip needed) and proven by
+      `tests/deploy/apiFunction.test.ts`, which builds it and serves real requests with plain Node
+- [x] Friendly client errors for crashed/asleep/booting API (no more JSON parse errors), covered by
+      `tests/client/api.test.ts`
+- [x] `tsc` can no longer go missing on a production install (typescript is a dependency, install uses
+      `--include=dev`, and `npm run typecheck` resolves the local compiler with an actionable message)
 - [ ] Create the Vercel project and add the env vars (needs your accounts)
 - [ ] Capture screenshots into `docs/screenshots/` (see README → Screens)
 - [ ] Set private `SEED_*_PASSWORD` values in Vercel before the first production seed
