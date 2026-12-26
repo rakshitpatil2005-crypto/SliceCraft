@@ -1,1 +1,430 @@
-# SliceCraft
+# SliceCraft 🍕
+
+**Craft your slice.** A production-shaped pizza ordering app: build half-and-half pizzas, watch a 3D pizza
+follow your cursor, pay with a real payment gateway integration (Razorpay test mode), track the order live
+while the kitchen and the rider work it, and manage the whole store from an admin console.
+
+Every price, discount, tax and loyalty point is calculated **on the server**. The browser never decides what
+something costs, and the four roles (customer / kitchen / rider / admin) are enforced by the API, not by
+hidden buttons.
+
+```
+React 18 · Vite · TypeScript · Tailwind · Framer Motion · GSAP · React Three Fiber
+Zustand · TanStack Query · React Hook Form · Zod · Recharts
+Node · Express · PostgreSQL (Neon) · JWT in HttpOnly cookies · Razorpay test mode
+Vitest · Playwright · GitHub Actions · installable PWA
+```
+
+---
+
+## Table of contents
+
+1. [What works](#what-works)
+2. [Screens](#screens)
+3. [Architecture](#architecture)
+4. [Database](#database)
+5. [Run it locally](#run-it-locally)
+6. [Demo logins](#demo-logins)
+7. [Environment variables](#environment-variables)
+8. [Deploy: Neon → Razorpay → Vercel (click by click)](#deploy-neon--razorpay--vercel-click-by-click)
+9. [API reference](#api-reference)
+10. [Tests and what has been verified](#tests-and-what-has-been-verified)
+11. [Project layout](#project-layout)
+12. [Limitations and honest notes](#limitations-and-honest-notes)
+
+---
+
+## What works
+
+### Customer journey (end to end, verified against the live API)
+
+| Step | Detail |
+| --- | --- |
+| **Browse** | Server-side search, category / diet filters, sort & price ceiling, pagination, rating badges, stock counts |
+| **Customise** | Size (S/M/L), crust, up to 5 toppings, per-pizza note, **half-and-half** (two bases averaged on the server) |
+| **Cart** | Zustand store persisted to `localStorage`; identical configurations merge, quantities clamp at 20; fly-to-cart animation and a pulsing cart badge |
+| **Auth** | Signup / login with React Hook Form + Zod, bcrypt-hashed passwords, JWT in an `HttpOnly` `SameSite=Lax` cookie, rate-limited |
+| **Address** | Name, phone, house, street, area, city, pincode, landmark — validated client *and* server side, multiple saved addresses |
+| **Fulfilment** | Delivery or pickup; pickup hides delivery fees and the rider leg entirely |
+| **Time slot** | 30-minute slots generated from a 45-minute prep lead time, bookable-looking slots only, server re-validates the chosen slot |
+| **Coupons** | Percent / flat with minimum subtotal, discount cap, usage limits and expiry — all evaluated server-side |
+| **Loyalty** | Earn 1 point per ₹10 on delivery; redeem up to 30% of the bill at ₹1 per point, with a real ledger |
+| **Payment** | Razorpay test mode (UPI / card / netbanking) **or** cash on delivery. With no keys configured, an explicitly labelled simulator lets you replay success / failure — never a fake "paid" |
+| **Confirmation** | Order code, confetti, animated tracker, delivery PIN, share sheet, printable GST invoice (`window.print()` → PDF) |
+| **Tracking** | Live view polling every 5s: status timeline, ETA, rider name, 4-digit delivery PIN, and a "final status" state after delivery |
+| **History & reorder** | Order list with filters, cancel before preparation, rate a delivered order, one-tap reorder that rebuilds the cart |
+| **Extras** | Favourites with a heart-burst animation, recommendations from your own order history, installable PWA, dark/light theme, `prefers-reduced-motion` support and a 2D pizza fallback when WebGL is unavailable |
+
+### Staff roles (server-side permission matrix)
+
+| Role | Can do | Cannot do |
+| --- | --- | --- |
+| **Customer** | Own orders, addresses, favourites, ratings, cancel before preparation | Advance an order, see another customer's order, touch admin routes |
+| **Kitchen** | `PLACED → CONFIRMED → PREPARING → READY`, complete *pickup* orders | Deliver a delivery order, change prices, see the customer's PIN |
+| **Rider** | Claim a `READY` delivery, `OUT_FOR_DELIVERY → DELIVERED` with the customer's PIN | Skip states, deliver with a wrong PIN, see the PIN anywhere in the UI |
+| **Admin** | Menu CRUD, stock adjustments with a ledger, coupons, user roles, orders, sales analytics, payments needing attention | Change their own role into a lower one (guarded) |
+
+### Design and motion
+
+Rotating, mouse-following 3D pizza (React Three Fiber, lazily loaded, disabled on small/slow devices and when
+`prefers-reduced-motion` is set), card tilt/zoom on hover (tap toggles on phones), toppings dropping onto the
+pizza as you add them, item flying to the cart, button ripple, heart burst on favourites, page transitions,
+scroll reveals, confetti on confirmation, animated order tracker, skeleton loaders, empty states and error
+states with retry on every data screen.
+
+---
+
+## Screens
+
+Real screenshots need a browser, and this repository was finished in a sandbox that had none — so rather than
+invent images, here is exactly how to capture them in two minutes:
+
+```bash
+npm install && npm run dev      # API on :3001, app on :5173
+```
+
+1. **Home** — `http://localhost:5173/` (wait for the 3D pizza to settle) → `docs/screenshots/home.png`
+2. **Menu** — `/menu` → `docs/screenshots/menu.png`
+3. **Pizza builder** — `/build/margherita-classica` → `docs/screenshots/builder.png`
+4. **Checkout** — add a pizza, go to `/checkout`, log in as the demo customer → `docs/screenshots/checkout.png`
+5. **Confirmation + invoice** — place a COD order → `docs/screenshots/confirmation.png`
+6. **Live tracking** — `/track` → `docs/screenshots/tracking.png`
+7. **Kitchen board** — log in as `kitchen@slicecraft.dev` → `/kitchen` → `docs/screenshots/kitchen.png`
+8. **Admin** — log in as `admin@slicecraft.dev` → `/admin` → `docs/screenshots/admin.png`
+
+Then reference the files here, e.g. `![Home](docs/screenshots/home.png)`.
+
+---
+
+## Architecture
+
+![Architecture](docs/architecture.svg)
+
+* **One deployment.** `api/index.ts` exports the Express app as a Vercel Node function; the same app runs on
+  plain Node via `server/index.ts` for local development. Vite builds the SPA into `dist/`.
+* **Same-origin API.** The client calls `/api/...` relatively, so the session cookie is first-party and there
+  is no CORS dance in production.
+* **Server-authoritative pricing.** `shared/pricing.ts` is imported by both sides: the server prices every
+  cart, the client uses it only to show an instant estimate. Anything the client sends as a price is ignored.
+* **State machine.** `shared/orderState.ts` decides which transition is legal for which role. Every write
+  goes through it, so an out-of-order `READY` from a stale tab is rejected with `409`.
+* **Two stores.** `PostgresStore` (Neon, `node-pg`, SQL migrations) and `MemoryStore` (tests, demos, the
+  Playwright suite). Both implement the same `Store` interface, so the API behaves identically.
+
+## Database
+
+![Database diagram](docs/database.svg)
+
+Eleven tables, defined by hand-written SQL in `prisma/migrations/` (the repo applies them with
+`npm run db:migrate`, which needs no Prisma engine binary):
+
+`users · addresses · menu_items · toppings · coupons · orders · order_items · order_events · payments · favorites · loyalty_ledger · stock_ledger`
+
+Design notes:
+
+* Stock is decremented **inside the order transaction**; a failed payment or a cancellation restores it.
+* `payments` records every attempt, so a retried payment produces a new row but never a second order, and a
+  replayed webhook is a no-op (`unique success per order`).
+* `orders.idempotency_key` makes `POST /orders` safe against double-taps and network retries.
+* `order_events` is the append-only timeline behind the tracker.
+
+---
+
+## Run it locally
+
+Prerequisites: **Node 20+**. A database is optional — the in-memory store auto-seeds.
+
+```bash
+git clone https://github.com/rakshitpatil2005-crypto/SliceCraft.git
+cd SliceCraft
+npm install
+cp .env.example .env        # optional for the demo, required for Postgres/Razorpay
+npm run dev                 # API :3001 + Vite :5173
+```
+
+Open <http://localhost:5173>. Without `DATABASE_URL` the API starts on the in-memory store, seeds 22 menu
+items, 15 toppings, 5 coupons and 5 demo accounts, and switches payments to the labelled simulator.
+
+With Postgres (local or Neon):
+
+```bash
+# .env → DATABASE_URL="postgresql://..."
+npm run db:migrate          # apply prisma/migrations (idempotent)
+npm run db:seed             # catalogue + demo accounts
+npm run dev
+```
+
+Useful scripts:
+
+| Script | What it does |
+| --- | --- |
+| `npm run dev` | API + Vite together |
+| `npm run build` | `tsc --noEmit` then the production bundle + service worker |
+| `npm start` | API only (no hot reload) |
+| `npm test` | 106 unit / API / component tests |
+| `npm run test:pg` | PostgreSQL integration suite (PGlite over TCP, or `TEST_DATABASE_URL`) |
+| `npm run test:e2e` | Playwright journeys (needs `npx playwright install chromium`) |
+| `npm run db:migrate` / `db:seed` / `db:reset` | Schema and demo data |
+| `npm run icons` | Regenerates menu illustrations, favicon and PWA icons |
+
+## Demo logins
+
+Seeded by `npm run db:seed` (or on boot with `SEED_ON_START=true`) and listed as one-tap buttons on the login
+screen. **Change or remove them before a public launch.**
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Customer | `customer@slicecraft.dev` | `Slice1234` |
+| Customer 2 | `priya@slicecraft.dev` | `Craft1234` |
+| Kitchen | `kitchen@slicecraft.dev` | `Kitchen1234` |
+| Rider | `rider@slicecraft.dev` | `Rider1234` |
+| Admin | `admin@slicecraft.dev` | `Admin1234` |
+
+---
+
+## Environment variables
+
+Every variable the app reads (copy `.env.example`):
+
+| Variable | Required | Example / notes |
+| --- | --- | --- |
+| `DATABASE_URL` | Production | Neon **pooled** connection string, ends `?sslmode=require` |
+| `JWT_SECRET` | Production | `openssl rand -hex 32` — rotating it signs everyone out |
+| `NODE_ENV` | No | `production` on Vercel |
+| `PORT` | No | `3001` locally; Vercel ignores it |
+| `DATA_STORE` | No | `postgres` \| `memory`. Defaults to `postgres` when `DATABASE_URL` is set |
+| `SEED_ON_START` | No | `true` seeds catalogue + demo users when the store is empty; `false` for a managed DB |
+| `SESSION_DAYS` | No | `7` — cookie lifetime |
+| `RAZORPAY_KEY_ID` | Payments | `rzp_test_...` — empty ⇒ simulator |
+| `RAZORPAY_KEY_SECRET` | Payments | Test secret — empty ⇒ simulator |
+| `RAZORPAY_WEBHOOK_SECRET` | Payments | Secret you type into the Razorpay webhook form |
+| `FORCE_PAYMENT_SIMULATOR` | No | `true` forces the simulator even when keys exist |
+| `CLIENT_ORIGIN` | No | Only needed for cross-origin dev; defaults to allowing localhost |
+| `PG_POOL_MAX` | No | `3` — keep low on serverless |
+| `LOG_LEVEL` | No | `info` \| `warn` \| `error` \| `silent` |
+
+Never commit `.env`. `.gitignore` already excludes it.
+
+---
+
+## Deploy: Neon → Razorpay → Vercel (click by click)
+
+### 1. Neon (PostgreSQL)
+
+1. <https://neon.tech> → **Sign up** (GitHub login is fine) → **Create project**.
+2. Name: `slicecraft` · Region: the one closest to your users (e.g. `AWS ap-southeast-1`).
+3. In the project, open **Connection details** → toggle **Pooled connection** (important for serverless) →
+   copy the string that looks like
+   `postgresql://user:pass@ep-xxx-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require`.
+4. Locally, put it in `.env` as `DATABASE_URL`, then:
+
+   ```bash
+   npm run db:migrate && npm run db:seed
+   ```
+
+   (You can also run these against Neon from your laptop; nothing else is needed to create the schema.)
+
+### 2. Razorpay test mode (optional — without it the simulator is used)
+
+1. <https://dashboard.razorpay.com> → **Sign up** → make sure the dashboard is in **Test Mode** (toggle top-right).
+2. **Account & Settings → API Keys → Generate Test Key** → copy **Key ID** (`rzp_test_...`) and **Key Secret**.
+3. **Account & Settings → Webhooks → Add New Webhook**
+   * URL: `https://YOUR-APP.vercel.app/api/payments/webhook`
+   * Secret: any long random string (this becomes `RAZORPAY_WEBHOOK_SECRET`)
+   * Active events: `payment.captured`, `payment.failed`, `order.paid`
+4. Test cards / UPI: card `4111 1111 1111 1111`, any future expiry, CVV `123`, OTP `1234`; UPI `success@razorpay`.
+5. **Test-mode keys never move money.** Live keys (`rzp_live_...`) are a separate step you do not want in a demo.
+
+### 3. Vercel
+
+1. <https://vercel.com/new> → **Import Git Repository** → pick your `SliceCraft` fork.
+2. Framework preset: **Vite** (detected). Build command `npm run build`, output `dist` — already in `vercel.json`.
+3. **Environment Variables** (Production *and* Preview) — add exactly these:
+
+   | Key | Value |
+   | --- | --- |
+   | `DATABASE_URL` | the Neon pooled string |
+   | `JWT_SECRET` | `openssl rand -hex 32` output |
+   | `NODE_ENV` | `production` |
+   | `DATA_STORE` | `postgres` |
+   | `SEED_ON_START` | `true` (first deploy; set `false` afterwards if you manage data) |
+   | `RAZORPAY_KEY_ID` | `rzp_test_...` (or leave empty for the simulator) |
+   | `RAZORPAY_KEY_SECRET` | test secret (or empty) |
+   | `RAZORPAY_WEBHOOK_SECRET` | the webhook secret from step 2 |
+   | `SESSION_DAYS` | `7` |
+   | `PG_POOL_MAX` | `3` |
+
+4. **Deploy**. First build takes ~1 minute.
+5. Open `https://YOUR-APP.vercel.app/api/health` — you should see
+   `{"ok":true,...,"store":"postgres","paymentsMode":"simulator"|"razorpay"}`.
+6. Point the Razorpay webhook at the production URL from step 2.3.
+7. Cookies are `Secure` in production, so **use the `https://` URL**, not a custom HTTP domain.
+
+> The API runs as a Vercel Node function (`api/index.ts`) with `maxDuration: 30`. Cold starts reconnect to
+> Neon on demand; there is no build-time database access, so the build never fails because Neon is asleep.
+
+---
+
+## API reference
+
+Base path `/api`. Sessions are cookie-based; privileged routes return `403` for the wrong role.
+All errors share the shape `{ "error": { "code": "...", "message": "...", "details"?: [...] } }`.
+
+### Auth — `/api/auth`
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/register` | `{ name, email, phone?, password }` → sets cookie |
+| POST | `/login` | rate-limited (12 / 5 min / IP) |
+| POST | `/logout` | clears the cookie |
+| GET | `/me` | `{ user }` or `{ user: null }` |
+| GET | `/me/loyalty` | points balance + ledger entries |
+
+### Catalogue — `/api`
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/menu` | `search, category, diet, sort, maxPrice, page, pageSize` |
+| GET | `/menu/recommended` | from your own order history |
+| GET | `/menu/:slug` | item + related |
+| GET | `/toppings` | 15 toppings with stock |
+| GET | `/reviews` | recent public ratings |
+| GET | `/slots` | next two days of 30-minute slots with availability |
+
+### Profile — `/api`
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET/POST | `/addresses` | list / create (max 5) |
+| DELETE | `/addresses/:id` | |
+| GET | `/favorites` | |
+| POST/DELETE | `/favorites/:menuItemId` | |
+
+### Orders — `/api`
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/orders/quote` | authoritative totals + `couponError` |
+| POST | `/orders` | `Idempotency-Key` header honoured; reserves stock |
+| GET | `/orders` | `?status=` filter |
+| GET | `/orders/code/:code` | public-ish lookup for a signed-in user |
+| GET | `/orders/:id` | owner, staff or admin |
+| GET | `/orders/:id/track` | adds `live`, `polledAt` |
+| POST | `/orders/:id/cancel` | only before `PREPARING`; restocks + refunds points |
+| POST | `/orders/:id/rating` | delivered orders only, `{ stars, comment }` |
+| POST | `/orders/:id/reorder` | returns a cart-shaped payload |
+
+### Payments — `/api`
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/payments/config` | `{ mode: 'razorpay' \| 'simulator', keyId }` |
+| POST | `/payments/intent` | creates/reuses the gateway order |
+| POST | `/payments/verify` | HMAC-SHA256 check of `order|payment|signature` |
+| POST | `/payments/simulate` | **403** when real keys are configured; `402` on a simulated failure |
+| POST | `/payments/webhook` | raw-body signature check, idempotent |
+
+### Staff — `/api/staff`
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/orders?scope=kitchen\|rider\|all` | the PIN is never serialised to riders |
+| GET | `/orders/:id` | |
+| POST | `/orders/:id/status` | kitchen transitions (pickup completion allowed) |
+| POST | `/orders/:id/claim` | rider takes a `READY` order |
+| POST | `/orders/:id/deliver` | `{ pin }` → `DELIVERED`, credits loyalty once |
+
+### Admin — `/api/admin`
+
+`GET /stats` · `GET/POST /menu` · `PATCH|DELETE /menu/:id` · `GET /toppings` · `PATCH /toppings/:id` ·
+`POST /stock` · `GET /stock/ledger` · `GET/POST /coupons` · `PATCH /coupons/:code` ·
+`POST /coupons/:code/duplicate` · `GET /orders` · `GET /orders/:id` · `GET /users` ·
+`PATCH /users/:id/role` · `GET /payments/attention`
+
+---
+
+## Tests and what has been verified
+
+```text
+npm test           →  106 passed  (7 files; 3 Postgres cases skipped by design)
+npm run test:pg    →  3 passed    (real PostgreSQL execution of migrations + SQL layer)
+npm run typecheck  →  clean (client, server, shared, tests, and the Playwright specs)
+npm run build      →  clean production build + service worker
+```
+
+| Suite | File | Covers |
+| --- | --- | --- |
+| Pricing | `tests/shared/pricing.test.ts` | size/crust/topping maths, half-and-half averaging, coupon caps, GST, free-delivery threshold, loyalty redemption caps, paise conversion |
+| Rules | `tests/shared/rules.test.ts` | slot lead time, cancellation window, the full permission matrix and progress steps |
+| Auth | `tests/server/auth.test.ts` | cookie session, validation errors, duplicate email, wrong password, logout, rate limiting, loyalty endpoint |
+| API flow | `tests/server/flow.test.ts` | 35 cases: catalogue pagination/filters, quote, idempotent order creation, stock rollback, coupons + points, simulator + retry + duplicate payment, kitchen → rider → PIN delivery, cancellation, ratings, favourites, reorder, addresses and the admin surface with its permission denials |
+| Components | `tests/client/render.test.tsx` | MenuCard, Login validation and server errors, demo logins, NotFound, Track |
+| Screens | `tests/client/pages.test.tsx` | renders all 12 screens against the real DTO contract (type-checked fixtures) inside jsdom |
+| Stores | `tests/client/stores.test.ts` | cart merge/clamp/payload, UI theme + cart pulse, toasts |
+| Postgres | `tests/server/postgres.test.ts` | applies `prisma/migrations` to a real server, seeds, runs a full order → payment → kitchen → rider → delivery, asserts the payments table stays at one row for an idempotent replay, and checks cancellation restores stock |
+
+`npm run test:pg` needs no database: it boots **PGlite** (PostgreSQL compiled to WASM) behind a TCP socket and
+talks to it with the same `pg` driver used in production. Point `TEST_DATABASE_URL` at a scratch Postgres to
+run it against a real server instead (CI does exactly that with a `postgres:16` service).
+
+**Verified by hand in this repository** (server + Vite proxy running, scripted HTTP session):
+
+* quote → order → payment intent → simulated capture → kitchen `CONFIRMED/PREPARING/READY` → rider claim →
+  wrong PIN rejected (`422`) → correct PIN `DELIVERED` → rating accepted → loyalty credited.
+* a duplicate `Idempotency-Key` returns the existing order (`200`, `reused: true`) instead of a new one.
+* a real PostgreSQL 16.2 instance accepted the migrations, the seed and the same flow (see `test:pg`).
+* the production build serves `/`, `/menu`, `/images/*.svg`, `/icons/*.png` and proxies `/api/health`.
+
+**Not verified here (no browser in the sandbox):**
+
+* Playwright specs in `e2e/` have never been executed. They are type-checked and CI runs them, but treat the
+  selectors as unproven until you run `npm run test:e2e` once.
+* Nothing has been checked on a physical phone, Safari or a real Lighthouse run. The 3D hero, gestures and
+  Service Worker installation were reviewed in code only.
+* No screenshot in this README is hand-captured, because there was no browser to capture with.
+* No live deployment exists yet — the Vercel steps above are the recipe, not a link.
+
+---
+
+## Project layout
+
+```
+api/index.ts             Vercel function entry (exports the Express app)
+server/
+  app.ts                 middleware, routers, error handling
+  env.ts                 typed, validated environment
+  routes/                auth, menu, profile, orders, payments, staff, admin
+  services/              pricing, orders, payments (Razorpay), loyalty, auth
+  store/                 Store interface + PostgresStore + MemoryStore + seed
+shared/                  pricing, order state machine, slots, validation, types, DTOs, demo logins
+src/
+  pages/                 Home, Menu, PizzaBuilder, Checkout, Confirmation, Track, Orders, Favorites,
+                         Login, Signup, Kitchen, Rider, Admin, NotFound
+  components/            layout, menu, cart, checkout, order, pizza (2D + 3D), motion, ui primitives
+  store/                 cart, ui, toast (Zustand)
+  lib/                   api client, query hooks, formatting
+prisma/migrations/       hand-written SQL applied by scripts/migrate.ts
+scripts/migrate.ts       migration runner (no Prisma engine needed)
+scripts/generate-art.ts  generates menu illustrations, favicon and PWA icons (pure Node + zlib)
+tests/                   unit, API, component and Postgres suites
+e2e/                     Playwright journeys
+docs/                    architecture + database diagrams
+```
+
+---
+
+## Limitations and honest notes
+
+* **Prisma is not used as an ORM.** It is present for schema/migration tooling, but the Prisma engine cannot be
+  downloaded in some sandboxes, so the runtime uses `pg` with hand-written SQL in `prisma/migrations/`. That is
+  a deliberate trade-off, documented in `scripts/migrate.ts`.
+* **Payments are test mode only.** No live Razorpay keys, no refunds API: a failed payment is retried, not
+  refunded. With no keys, the simulator is clearly labelled and cannot be reached once real keys exist.
+* **The store is single-outlet.** No multi-branch inventory, no delivery-radius polygons — pincode is validated
+  for shape, not serviceability.
+* **Loyalty is simple.** 1 point per ₹10, redeemable up to 30% of the bill; no tiers or expiry.
+* **Rate limiting is in-process.** On Vercel each warm instance keeps its own counters; move to Upstash/Redis
+  for strict global limits.
+* **Stock is not a full inventory system.** It is decremented per menu item and per topping inside the order
+  transaction, which is enough for a demo but does not model suppliers or wastage.
+* **Demo passwords are public** in this README and on the login screen. Delete or rotate them before launch.

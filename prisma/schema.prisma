@@ -1,0 +1,229 @@
+// SliceCraft schema.
+// The running API talks to PostgreSQL through a typed SQL repository
+// (server/store/postgres.ts) so no native engine is needed inside the
+// serverless bundle; this schema stays the source of truth and is what
+// `prisma migrate deploy` / `prisma studio` operate on.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id
+  name          String
+  email         String
+  passwordHash  String    @map("password_hash")
+  phone         String?
+  role          String    @default("CUSTOMER")
+  loyaltyPoints Int       @default(0) @map("loyalty_points")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  addresses     Address[]
+  orders        Order[]
+  favorites     Favorite[]
+  loyalty       LoyaltyLedger[]
+
+  @@index([role])
+  @@map("users")
+}
+
+model Address {
+  id        String   @id
+  userId    String   @map("user_id")
+  label     String   @default("Home")
+  name      String
+  phone     String
+  house     String
+  street    String
+  area      String
+  city      String
+  pincode   String
+  landmark  String?
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("addresses")
+}
+
+model MenuItem {
+  id          String   @id
+  slug        String   @unique
+  name        String
+  description String
+  category    String
+  basePrice   Int      @map("base_price")
+  image       String
+  accent      String   @default("brand")
+  veg         Boolean  @default(true)
+  spicy       Int      @default(0)
+  tags        String[] @default([])
+  available   Boolean  @default(true)
+  stock       Int      @default(50)
+  calories    Int      @default(0)
+  rating      Decimal  @default(4.5) @db.Decimal(2, 1)
+  ratingCount Int      @default(0) @map("rating_count")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([category])
+  @@map("menu_items")
+}
+
+model Topping {
+  id        String  @id
+  name      String  @unique
+  type      String
+  price     Int
+  stock     Int     @default(100)
+  available Boolean @default(true)
+
+  @@map("toppings")
+}
+
+model Coupon {
+  code        String    @id
+  description String
+  type        String
+  value       Int
+  minSubtotal Int       @default(0) @map("min_subtotal")
+  maxDiscount Int?      @map("max_discount")
+  active      Boolean   @default(true)
+  expiresAt   DateTime? @map("expires_at")
+  usageLimit  Int       @default(0) @map("usage_limit")
+  usedCount   Int       @default(0) @map("used_count")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@map("coupons")
+}
+
+model Order {
+  id              String      @id
+  code            String      @unique
+  userId          String      @map("user_id")
+  status          String      @default("PLACED")
+  fulfilment      String      @default("DELIVERY")
+  slot            String
+  addressId       String?     @map("address_id")
+  addressSnapshot Json?       @map("address_snapshot")
+  subtotal        Int
+  discount        Int         @default(0)
+  tax             Int         @default(0)
+  deliveryFee     Int         @default(0) @map("delivery_fee")
+  total           Int
+  pointsRedeemed  Int         @default(0) @map("points_redeemed")
+  pointsEarned    Int         @default(0) @map("points_earned")
+  couponCode      String?     @map("coupon_code")
+  paymentMethod   String      @map("payment_method")
+  paymentStatus   String      @default("PENDING") @map("payment_status")
+  paymentRef      String?     @map("payment_ref")
+  razorpayOrderId String?     @map("razorpay_order_id")
+  rating          Int?
+  review          String?
+  deliveryPin     String      @map("delivery_pin")
+  riderId         String?     @map("rider_id")
+  riderName       String?     @map("rider_name")
+  notes           String?
+  idempotencyKey  String?     @unique @map("idempotency_key")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @default(now()) @map("updated_at")
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items           OrderItem[]
+  events          OrderEvent[]
+  payments        Payment[]
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status])
+  @@index([riderId])
+  @@map("orders")
+}
+
+model OrderItem {
+  id         String  @id
+  orderId    String  @map("order_id")
+  menuItemId String  @map("menu_item_id")
+  name       String
+  image      String
+  category   String
+  quantity   Int
+  unitPrice  Int     @map("unit_price")
+  lineTotal  Int     @map("line_total")
+  sizeId     String? @map("size_id")
+  crustId    String? @map("crust_id")
+  halfName   String? @map("half_name")
+  halfOfItemId String? @map("half_of_item_id")
+  toppings   Json    @default("[]")
+  note       String?
+  order      Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([menuItemId])
+  @@map("order_items")
+}
+
+model OrderEvent {
+  id        String   @id
+  orderId   String   @map("order_id")
+  status    String
+  at        DateTime @default(now())
+  actorRole String   @default("SYSTEM") @map("actor_role")
+  note      String?
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, at])
+  @@map("order_events")
+}
+
+model Payment {
+  id                String   @id
+  orderId           String   @map("order_id")
+  provider          String
+  providerOrderId   String?  @map("provider_order_id")
+  providerPaymentId String   @unique @map("provider_payment_id")
+  signature         String?
+  amount            Int
+  status            String
+  method            String
+  createdAt         DateTime @default(now()) @map("created_at")
+  order             Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("payments")
+}
+
+model Favorite {
+  userId     String   @map("user_id")
+  menuItemId String   @map("menu_item_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, menuItemId])
+  @@map("favorites")
+}
+
+model LoyaltyLedger {
+  id        String   @id
+  userId    String   @map("user_id")
+  delta     Int
+  reason    String
+  orderId   String?  @map("order_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("loyalty_ledger")
+}
+
+model StockLedger {
+  id         String   @id
+  menuItemId String?  @map("menu_item_id")
+  toppingId  String?  @map("topping_id")
+  delta      Int
+  reason     String
+  orderId    String?  @map("order_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@map("stock_ledger")
+}
