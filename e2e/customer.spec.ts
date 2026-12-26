@@ -1,139 +1,162 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const CUSTOMER = { email: 'customer@slicecraft.dev', password: 'Slice1234' };
 
-async function signIn(page: Page, email = CUSTOMER.email, password = CUSTOMER.password) {
-  await page.goto('/login');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page).not.toHaveURL(/\/login/);
-}
-
-async function buildPizzaAndAddToCart(page: Page) {
-  await page.goto('/menu');
-  await page.getByTestId('menu-card-margherita-classica').getByRole('link').first().click();
-  await expect(page).toHaveURL(/\/build\/margherita-classica/);
-  await page.getByRole('button', { name: /add to cart/i }).first().click();
-  await expect(page.getByText(/added to your cart|added to cart/i).first()).toBeVisible();
-}
-
-/** Fills the checkout address card. */
-async function fillAddress(page: Page) {
-  const label = page.getByLabel('Label');
-  if (!(await label.isVisible().catch(() => false))) {
-    await page.getByRole('button', { name: /add address|new address/i }).click();
+/** Clicks the first *visible* button matching `name` (sticky bars duplicate the primary CTA). */
+async function clickVisible(page: Page, name: RegExp) {
+  const buttons = page.getByRole('button', { name });
+  const count = await buttons.count();
+  for (let index = 0; index < count; index += 1) {
+    const button: Locator = buttons.nth(index);
+    if (await button.isVisible()) {
+      await button.click();
+      return;
+    }
   }
-  await page.getByLabel('Receiver name').fill('Aarav Sharma');
-  await page.getByLabel('Phone').fill('9876543210');
-  await page.getByLabel('House / flat no.').fill('402, Sunrise Residency');
-  await page.getByLabel('Street').fill('12th Main');
-  await page.getByLabel('Area').fill('Indiranagar');
-  await page.getByLabel('City').fill('Bengaluru');
-  await page.getByLabel('Pincode').fill('560038');
-  await page.getByLabel(/landmark/i).fill('Opposite metro');
+  throw new Error(`No visible button matching ${name}`);
+}
+
+async function signIn(page: Page, account = CUSTOMER) {
+  await page.goto('/login');
+  await expect(page.getByRole('heading', { name: /sign in to slicecraft/i })).toBeVisible();
+  // The footer also has a mailto link called "Email", so ask for the textbox role.
+  await page.getByRole('textbox', { name: 'Email' }).fill(account.email);
+  await page.getByLabel('Password').fill(account.password);
+  await clickVisible(page, /^sign in$/i);
+  await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 20_000 });
+}
+
+async function addPizzaToCart(page: Page, slugs: string[] = ['margherita-classica']) {
+  for (const slug of slugs) {
+    await page.goto('/menu');
+    const card = page.getByTestId(`menu-card-${slug}`);
+    await expect(card).toBeVisible();
+    await card.getByRole('button', { name: /customise/i }).click();
+    await page.waitForURL(new RegExp(`/build/${slug}`));
+    await clickVisible(page, /add to cart/i);
+    await expect(page.getByRole('button', { name: /open cart, [1-9]/i })).toBeVisible();
+  }
+}
+
+async function reachCheckout(page: Page) {
+  await page.goto('/checkout');
+  await expect(page.getByText(/order summary/i)).toBeVisible();
+}
+
+async function chooseDeliveryAndAddress(page: Page) {
+  await clickVisible(page, /^delivery/i);
+
+  const nameField = page.getByLabel('Receiver name');
+  const hasSavedAddress = !(await page.getByText(/no saved addresses yet/i).isVisible().catch(() => false));
+  if (!hasSavedAddress) {
+    await clickVisible(page, /add new|add your first address/i);
+    await nameField.fill('Aarav Sharma');
+    await page.getByLabel('Phone').fill('9876543210');
+    await page.getByLabel('House / flat no.').fill('402, Sunrise Residency');
+    await page.getByLabel('Street').fill('12th Main');
+    await page.getByLabel('Area').fill('Indiranagar');
+    await page.getByLabel('City').fill('Bengaluru');
+    await page.getByLabel('Pincode').fill('560038');
+    await page.getByLabel(/landmark/i).fill('Opposite metro');
+    await clickVisible(page, /save address/i);
+    await expect(page.getByText(/no saved addresses yet/i)).toBeHidden();
+  }
 }
 
 test.describe('customer ordering journey', () => {
-  test('browses the menu, builds a pizza and sees live server pricing', async ({ page }) => {
+  test('browses the menu, builds a pizza and sees server pricing', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(page.getByRole('link', { name: /see the menu|order now/i }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: /browse the menu/i }).first()).toBeVisible();
 
-    await page.getByRole('link', { name: /menu/i }).first().click();
+    await page.goto('/menu');
     await expect(page.getByTestId('menu-card-margherita-classica')).toBeVisible();
-
-    // filter + search are server-driven
-    await page.getByRole('button', { name: /^veg/i }).first().click();
-    await page.getByPlaceholder(/search/i).fill('truffle');
+    await page.getByRole('textbox', { name: 'Search' }).fill('truffle');
     await expect(page.getByTestId('menu-card-truffle-mushroom')).toBeVisible();
-    await page.getByPlaceholder(/search/i).fill('');
 
     await page.goto('/build/margherita-classica');
-    await expect(page.getByRole('heading', { name: /margherita classica/i })).toBeVisible();
-    // Size upgrades must re-price from the server quote
+    await expect(page.getByTestId('builder-total')).toBeVisible();
     const before = await page.getByTestId('builder-total').innerText();
-    await page.getByRole('button', { name: /large/i }).first().click();
+    await page.getByRole('button', { name: /^large/i }).click();
     await expect(page.getByTestId('builder-total')).not.toHaveText(before);
-    await page.getByRole('button', { name: /add to cart/i }).first().click();
   });
 
-  test('completes a cash-on-delivery order and opens the invoice', async ({ page }) => {
-    await page.setViewportSize({ width: 1366, height: 900 });
+  test('places a cash-on-delivery order and opens the invoice', async ({ page }) => {
     await signIn(page);
-    await buildPizzaAndAddToCart(page);
+    await addPizzaToCart(page);
+    await reachCheckout(page);
+    await chooseDeliveryAndAddress(page);
 
-    await page.goto('/checkout');
-    await expect(page.getByText(/checkout/i).first()).toBeVisible();
+    // the earliest slot is preselected from the server
+    await expect(page.getByRole('button', { name: /\d{1,2}:\d{2}\s?(am|pm)/i }).first()).toHaveAttribute('aria-pressed', 'true');
 
-    await page.getByRole('button', { name: /delivery/i }).first().click();
-    await fillAddress(page);
-    await page.getByRole('button', { name: /save address|continue/i }).first().click();
+    await clickVisible(page, /cash on delivery/i);
+    await clickVisible(page, /^place order$/i);
 
-    // earliest available slot
-    await page.getByRole('button', { name: /\d{1,2}:\d{2}\s?(am|pm)/i }).first().click();
-    await page.getByLabel(/cash on delivery/i).click().catch(() => undefined);
-    await page.getByRole('button', { name: /place order/i }).first().click();
+    await page.waitForURL(/\/orders\/[^/]+\/confirmation/, { timeout: 30_000 });
+    await expect(page.getByText(/order placed|order confirmed/i).first()).toBeVisible();
+    await expect(page.getByText(/SC-[A-Z0-9]{6}/).first()).toBeVisible();
 
-    await expect(page).toHaveURL(/\/confirmation/, { timeout: 30_000 });
-    await expect(page.getByText(/order placed|order confirmed/i)).toBeVisible();
-    await expect(page.getByText(/SC-[A-Z0-9]{6}/)).toBeVisible();
-
-    await page.getByRole('link', { name: /invoice/i }).click();
-    await expect(page.getByText(/invoice/i).first()).toBeVisible();
-    await expect(page.getByText(/gst|tax/i).first()).toBeVisible();
+    await clickVisible(page, /view invoice/i);
+    await expect(page.getByText(/tax invoice/i)).toBeVisible();
+    await expect(page.getByText(/gst/i).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /print \/ save as pdf/i })).toBeVisible();
   });
 
-  test('pays with the simulator when Razorpay keys are absent, then tracks the order', async ({ page }) => {
+  test('pays with the labelled simulator, then tracks the order', async ({ page }) => {
     await signIn(page);
-    await buildPizzaAndAddToCart(page);
-    await page.goto('/checkout');
-    await page.getByRole('button', { name: /delivery/i }).first().click();
-    await fillAddress(page);
-    await page.getByRole('button', { name: /save address|continue/i }).first().click();
-    await page.getByRole('button', { name: /\d{1,2}:\d{2}\s?(am|pm)/i }).first().click();
+    await addPizzaToCart(page);
+    await reachCheckout(page);
+    await chooseDeliveryAndAddress(page);
 
-    await page.getByRole('button', { name: /pay now|pay ₹/i }).first().click();
-    await expect(page.getByText(/simulator|no live keys/i).first()).toBeVisible();
-    await page.getByRole('button', { name: /simulate success/i }).click();
+    await clickVisible(page, /^pay ₹/i);
 
-    await expect(page).toHaveURL(/\/confirmation/, { timeout: 30_000 });
+    const dialog = page.getByRole('dialog', { name: /payment simulator/i });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText(/simulator mode/i)).toBeVisible();
+    await dialog.getByRole('button', { name: /simulate success/i }).click();
+
+    await page.waitForURL(/\/orders\/[^/]+\/confirmation/, { timeout: 30_000 });
     await expect(page.getByText(/paid/i).first()).toBeVisible();
 
     await page.goto('/orders');
     await expect(page.getByText(/SC-[A-Z0-9]{6}/).first()).toBeVisible();
+
     await page.goto('/track');
     await expect(page.getByRole('heading', { name: /where is my pizza/i })).toBeVisible();
   });
 
-  test('applies a coupon and shows the discount from the server quote', async ({ page }) => {
+  test('applies a coupon and shows the server-side discount', async ({ page }) => {
     await signIn(page);
-    await buildPizzaAndAddToCart(page);
-    await page.goto('/checkout');
-    await page.getByRole('button', { name: /delivery/i }).first().click();
-    await fillAddress(page);
-    await page.getByRole('button', { name: /save address|continue/i }).first().click();
-    await page.getByRole('button', { name: /\d{1,2}:\d{2}\s?(am|pm)/i }).first().click();
+    // SLICE20 needs a ₹399 subtotal, so build two pizzas.
+    await addPizzaToCart(page, ['margherita-classica', 'pepperoni-craft']);
+    await reachCheckout(page);
+    await chooseDeliveryAndAddress(page);
 
-    await page.getByLabel(/coupon/i).fill('SLICE20');
-    await page.getByRole('button', { name: /apply/i }).first().click();
-    await expect(page.getByText(/saved|applied/i).first()).toBeVisible();
-    await expect(page.getByText(/coupon/i).first()).toBeVisible();
+    await page.getByLabel('Coupon code').fill('SLICE20');
+    await clickVisible(page, /^apply$/i);
+    await expect(page.getByText(/SLICE20 applied/i)).toBeVisible();
   });
 
-  test('guards staff routes from customers', async ({ page }) => {
+  test('shows customers a role guard instead of the staff consoles', async ({ page }) => {
     await signIn(page);
-    await page.goto('/admin');
-    await expect(page).not.toHaveURL(/\/admin$/);
+
     await page.goto('/kitchen');
-    await expect(page).not.toHaveURL(/\/kitchen$/);
+    await expect(page.getByRole('heading', { name: /this board is for kitchen staff/i })).toBeVisible();
+
+    await page.goto('/rider');
+    await expect(page.getByRole('heading', { name: /this queue is for riders/i })).toBeVisible();
+
+    await page.goto('/admin');
+    await expect(page.getByText(/you need the admin role/i)).toBeVisible();
   });
 
   test('keeps the cart across a reload', async ({ page }) => {
     await page.goto('/menu');
     await page.getByTestId('menu-card-cola-500ml').getByRole('button', { name: /^add$/i }).click();
+
     await page.reload();
-    await page.getByRole('button', { name: /cart/i }).first().click();
-    await expect(page.getByText(/cola/i).first()).toBeVisible();
+    await clickVisible(page, /open cart/i);
+    await expect(page.getByText(/cola 500ml/i).first()).toBeVisible();
   });
 });

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const ACCOUNTS = {
   kitchen: { email: 'kitchen@slicecraft.dev', password: 'Kitchen1234' },
@@ -7,25 +7,40 @@ const ACCOUNTS = {
   customer: { email: 'customer@slicecraft.dev', password: 'Slice1234' },
 };
 
-async function signIn(page: Page, account: { email: string; password: string }) {
-  await page.goto('/login');
-  await page.getByLabel('Email').fill(account.email);
-  await page.getByLabel('Password').fill(account.password);
-  await page.getByRole('button', { name: /sign in/i }).click();
-  await expect(page).not.toHaveURL(/\/login/);
+async function clickVisible(page: Page, name: RegExp) {
+  const buttons = page.getByRole('button', { name });
+  const count = await buttons.count();
+  for (let index = 0; index < count; index += 1) {
+    const button: Locator = buttons.nth(index);
+    if (await button.isVisible()) {
+      await button.click();
+      return;
+    }
+  }
+  throw new Error(`No visible button matching ${name}`);
 }
 
-/** Places a COD order through the API so the kitchen board has work to do. */
+async function signIn(page: Page, account: { email: string; password: string }) {
+  await page.goto('/login');
+  await page.getByRole('textbox', { name: 'Email' }).fill(account.email);
+  await page.getByLabel('Password').fill(account.password);
+  await clickVisible(page, /^sign in$/i);
+  await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 20_000 });
+}
+
+/** Places a COD delivery order through the API of the signed-in customer. */
 async function seedOrder(page: Page) {
   return page.evaluate(async () => {
     const headers = { 'Content-Type': 'application/json' };
-    const me = await fetch('/api/auth/me', { headers }).then((r) => r.json());
+    const me = await fetch('/api/auth/me', { headers }).then((response) => response.json());
     if (!me.user) throw new Error('not signed in');
-    const menu = await fetch('/api/menu?pageSize=48').then((r) => r.json());
+
+    const menu = await fetch('/api/menu?pageSize=48').then((response) => response.json());
     const pizza = menu.items.find((item: { slug: string }) => item.slug === 'pepperoni-craft');
-    const slots = await fetch('/api/slots').then((r) => r.json());
+    const slots = await fetch('/api/slots').then((response) => response.json());
     const slot = slots.items.find((candidate: { available: boolean }) => candidate.available);
-    let addresses = await fetch('/api/addresses').then((r) => r.json());
+
+    let addresses = await fetch('/api/addresses').then((response) => response.json());
     if (!addresses.items.length) {
       await fetch('/api/addresses', {
         method: 'POST',
@@ -42,8 +57,9 @@ async function seedOrder(page: Page) {
           landmark: 'Metro',
         }),
       });
-      addresses = await fetch('/api/addresses').then((r) => r.json());
+      addresses = await fetch('/api/addresses').then((response) => response.json());
     }
+
     const response = await fetch('/api/orders', {
       method: 'POST',
       headers,
@@ -61,64 +77,71 @@ async function seedOrder(page: Page) {
   });
 }
 
-test('kitchen moves an order through the board', async ({ page }) => {
+test('kitchen moves an order from new to ready', async ({ page }) => {
   await signIn(page, ACCOUNTS.customer);
   const order = await seedOrder(page);
   await page.context().clearCookies();
 
   await signIn(page, ACCOUNTS.kitchen);
   await page.goto('/kitchen');
-  await expect(page.getByText(order.code).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: /tonight.s service/i })).toBeVisible();
 
-  await page.getByTestId(`order-${order.id}`).getByRole('button', { name: /accept|confirm/i }).click();
-  await expect(page.getByTestId(`order-${order.id}`)).toContainText(/confirmed/i);
+  const card = page.getByTestId(`order-${order.id}`);
+  await expect(card).toBeVisible();
 
-  await page.getByTestId(`order-${order.id}`).getByRole('button', { name: /start cooking|preparing/i }).click();
-  await expect(page.getByTestId(`order-${order.id}`)).toContainText(/preparing/i);
+  await card.getByRole('button', { name: /^accept$/i }).click();
+  await card.getByRole('button', { name: /start preparing/i }).click();
+  await card.getByRole('button', { name: /mark ready/i }).click();
 
-  await page.getByTestId(`order-${order.id}`).getByRole('button', { name: /mark ready|ready/i }).click();
-  await expect(page.getByTestId(`order-${order.id}`)).toContainText(/ready/i);
+  // once ready the kitchen has nothing left to do for a delivery order
+  await expect(card.getByRole('button', { name: /mark ready/i })).toHaveCount(0);
 });
 
-test('rider claims an order and completes it with the delivery PIN', async ({ page }) => {
+test('rider claims a ready order and completes it with the customer PIN', async ({ page }) => {
   await signIn(page, ACCOUNTS.customer);
   const order = await seedOrder(page);
   await page.context().clearCookies();
 
   await signIn(page, ACCOUNTS.kitchen);
   await page.goto('/kitchen');
-  for (const label of [/accept|confirm/i, /start cooking|preparing/i, /mark ready|ready/i]) {
-    await page.getByTestId(`order-${order.id}`).getByRole('button', { name: label }).click();
-  }
+  const kitchenCard = page.getByTestId(`order-${order.id}`);
+  await kitchenCard.getByRole('button', { name: /^accept$/i }).click();
+  await kitchenCard.getByRole('button', { name: /start preparing/i }).click();
+  await kitchenCard.getByRole('button', { name: /mark ready/i }).click();
   await page.context().clearCookies();
 
   await signIn(page, ACCOUNTS.rider);
   await page.goto('/rider');
-  await page.getByTestId(`order-${order.id}`).getByRole('button', { name: /accept delivery|claim/i }).click();
-  await expect(page.getByTestId(`order-${order.id}`).getByText(/out for delivery|on the way/i)).toBeVisible();
+  const readyCard = page.getByTestId(`order-${order.id}`);
+  await expect(readyCard).toBeVisible();
+  await expect(readyCard).not.toContainText(order.deliveryPin);
 
-  // the rider never sees the PIN — the customer reads it out
-  await expect(page.getByTestId(`order-${order.id}`)).not.toContainText(order.deliveryPin);
+  await readyCard.getByRole('button', { name: /claim & start delivery/i }).click();
 
-  const card = page.getByTestId(`order-${order.id}`);
-  await card.getByLabel(/customer pin/i).fill('0000');
-  await card.getByRole('button', { name: /confirm delivery/i }).click();
-  await expect(page.getByText(/wrong pin|incorrect|does not match/i).first()).toBeVisible();
+  const deliveryCard = page.getByTestId(`order-${order.id}`);
+  await expect(deliveryCard.getByLabel(/customer pin/i)).toBeVisible();
 
-  await card.getByLabel(/customer pin/i).fill(order.deliveryPin);
-  await card.getByRole('button', { name: /confirm delivery/i }).click();
-  await expect(page.getByText(/delivered/i).first()).toBeVisible();
+  await deliveryCard.getByLabel(/customer pin/i).fill('0000');
+  await deliveryCard.getByRole('button', { name: /confirm delivery/i }).click();
+  await expect(page.getByText(/that pin does not match this order/i)).toBeVisible();
+
+  await deliveryCard.getByLabel(/customer pin/i).fill(order.deliveryPin);
+  await deliveryCard.getByRole('button', { name: /confirm delivery/i }).click();
+  await expect(page.getByText(/delivery confirmed/i).first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId(`order-${order.id}`)).toHaveCount(0, { timeout: 20_000 });
 });
 
 test('admin console renders analytics and can pause a coupon', async ({ page }) => {
   await signIn(page, ACCOUNTS.admin);
   await page.goto('/admin');
-  await expect(page.getByRole('heading', { name: /admin|dashboard|operations/i }).first()).toBeVisible();
-  await expect(page.getByText(/revenue|orders/i).first()).toBeVisible();
 
-  await page.getByRole('button', { name: /coupons/i }).click();
+  await expect(page.getByRole('heading', { name: /slicecraft control room/i })).toBeVisible();
+  await expect(page.getByText(/revenue/i).first()).toBeVisible();
+
+  await clickVisible(page, /^coupons$/i);
   const row = page.getByTestId('coupon-SLICE20');
   await expect(row).toBeVisible();
+
   const toggle = row.getByLabel(/toggle slice20/i);
   const wasActive = await toggle.isChecked();
   await toggle.click();
