@@ -437,6 +437,14 @@ shows a friendly message instead ("Something went wrong on our side…"), and `s
 misconfigured function with a JSON `503` you can read: check `https://YOUR-APP.vercel.app/api/health`, then the
 function logs for `DATABASE_URL` / `JWT_SECRET` / `SEED_*_PASSWORD`.
 
+**The cart drawer covers the checkout page**
+
+Fixed: the drawer is a portal on `<body>`, and it used to be closed while the lazy checkout route was
+suspending. The exiting overlay outlived the Suspense swap, leaving a full-screen blurred `z-[95]` layer that
+swallowed clicks on the address form. The layout now owns the Suspense boundary (so navigation never unmounts
+the drawer), the drawer unmounts itself within 220 ms of closing no matter what the animation does, and any
+route change closes it. `tests/client/cartDrawer.test.tsx` guards all three.
+
 **A fresh visitor cannot order**
 
 The menu comes from the database. On a brand-new Neon branch either run `SEED_ON_START=true` for the first deploy
@@ -455,7 +463,7 @@ throwaway demo deployment, never for the real one.
 ## Tests and what has been verified
 
 ```text
-npm test             →  147 passed  (16 files; 4 Postgres cases skipped by design)
+npm test             →  150 passed  (17 files; 4 Postgres cases skipped by design)
 npm run test:pg      →  4 passed    (incl. re-seed idempotency against real SQL)
 npm run typecheck    →  clean (client, server, shared, tests, and the Playwright specs)
 npm run build        →  clean production build + service worker
@@ -472,6 +480,7 @@ npm run test:e2e     →  14 passed   (10 journeys on desktop Chrome + 4 role lo
 | Components | `tests/client/render.test.tsx` | MenuCard, Login validation and server errors, demo logins, NotFound, Track |
 | Screens | `tests/client/pages.test.tsx` | renders all 12 screens against the real DTO contract (type-checked fixtures) inside jsdom |
 | Stores | `tests/client/stores.test.ts` | cart merge/clamp/payload, UI theme + cart pulse, toasts |
+| Overlays | `tests/client/cartDrawer.test.tsx` | the cart drawer leaves no overlay, blur or scroll lock behind when it navigates to checkout, closes on any route change, and never covers the address form |
 | Motion guards | `tests/client/motion.test.tsx` | confetti no-ops without a 2D canvas (regression test for a CI-only uncaught timer error) instead of throwing, and still fires when a context exists |
 | Boot | `tests/server/bootstrap.test.ts` | production refuses to start on an unseeded process-local store, `DATA_STORE=memory` still opts in, development falls back and seeds |
 | Seeding | `tests/server/seedIdempotency.test.ts` | re-seeding never duplicates rows, keeps admin edits (price, availability, stock, coupon pause, roles, loyalty) and only rotates password hashes with `force` |

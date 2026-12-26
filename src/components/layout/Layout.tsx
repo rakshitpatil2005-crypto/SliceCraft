@@ -1,12 +1,13 @@
 import { Outlet, useLocation } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import { Header } from './Header';
 import { Footer } from './Footer';
 import { MobileTabBar } from './MobileTabBar';
 import { CartDrawer } from '@/components/cart/CartDrawer';
 import { Toaster } from '@/components/ui/feedback';
 import { PageTransition } from '@/components/motion';
+import { PageLoader } from '@/components/ui/feedback';
 
 export function Layout() {
   const location = useLocation();
@@ -25,11 +26,15 @@ export function Layout() {
       </a>
       <Header />
       <div className="flex-1 pb-20 lg:pb-0" id="main">
-        <AnimatePresence mode="wait" initial={false}>
-          <PageTransition key={location.pathname}>
-            <Outlet />
-          </PageTransition>
-        </AnimatePresence>
+        {/* Lazy pages suspend here, below the layout chrome: a route change must never
+            unmount the cart drawer (a portalled overlay that would be orphaned). */}
+        <Suspense fallback={<PageLoader />}>
+          <AnimatePresence mode="wait" initial={false}>
+            <PageTransition key={location.pathname}>
+              <Outlet />
+            </PageTransition>
+          </AnimatePresence>
+        </Suspense>
       </div>
       <Footer />
       <MobileTabBar />

@@ -22,6 +22,7 @@ import { api, errorMessage } from '@/lib/api';
 import { queryKeys, useAddresses, useMe, usePaymentConfig, useQuote, useSlots } from '@/lib/query';
 import { queryClient } from '@/lib/query';
 import { useCart, toOrderItems, displayLineTotal } from '@/store/cart';
+import { useUi } from '@/store/ui';
 import { toast } from '@/store/toast';
 import { rupees, sizeLabel, crustLabel } from '@/lib/format';
 import { FREE_DELIVERY_THRESHOLD, MAX_REDEEM_RATIO, POINT_VALUE } from '@shared/constants';
@@ -63,6 +64,8 @@ export default function Checkout() {
   const [savingAddress, setSavingAddress] = useState(false);
   const [placeError, setPlaceError] = useState<string | null>(null);
   const [paymentOrder, setPaymentOrder] = useState<OrderDTO | null>(null);
+  const addressFormRef = useRef<HTMLDivElement | null>(null);
+  const setCartOpen = useUi((state) => state.setCartOpen);
   const idempotencyKey = useRef<string>(typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `key-${Date.now()}`);
 
   useEffect(() => {
@@ -96,6 +99,27 @@ export default function Checkout() {
   const maxRedeemablePoints = user
     ? Math.min(user.loyaltyPoints, Math.floor(((totals?.subtotal ?? 0) * MAX_REDEEM_RATIO) / POINT_VALUE))
     : 0;
+
+  /**
+   * The cart drawer is a portalled overlay. Even with the route-change guard in place
+   * it must never be allowed to sit over the address form, so opening the form closes
+   * it explicitly and brings the form into view (on mobile it is below the fold).
+   */
+  const openAddressForm = () => {
+    setCartOpen(false);
+    setShowAddressForm(true);
+  };
+
+  useEffect(() => {
+    if (!showAddressForm) return;
+    const frame = requestAnimationFrame(() => {
+      const form = addressFormRef.current;
+      if (!form) return;
+      if (typeof form.scrollIntoView === 'function') form.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      form.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [showAddressForm]);
 
   const addAddress = async (values: AddressInput) => {
     setSavingAddress(true);
@@ -195,7 +219,7 @@ export default function Checkout() {
   }
 
   return (
-    <div className="container-page py-8">
+    <div className="container-page py-8 pb-28 lg:pb-8">
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="eyebrow mb-1">Checkout</p>
@@ -251,7 +275,13 @@ export default function Checkout() {
               description="Name, phone, house, street, area, city, pincode and landmark."
               action={
                 !showAddressForm ? (
-                  <Button size="sm" variant="outline" leftIcon={<Plus className="h-3.5 w-3.5" />} onClick={() => setShowAddressForm(true)}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    leftIcon={<Plus className="h-3.5 w-3.5" />}
+                    onClick={openAddressForm}
+                    data-testid="add-address"
+                  >
                     Add new
                   </Button>
                 ) : null
@@ -260,7 +290,7 @@ export default function Checkout() {
               {addresses.length === 0 && !showAddressForm ? (
                 <div className="rounded-2xl border border-dashed border-line p-4 text-sm text-muted">
                   No saved addresses yet.
-                  <Button size="sm" variant="ghost" className="ml-2" onClick={() => setShowAddressForm(true)}>
+                  <Button size="sm" variant="ghost" className="ml-2" onClick={openAddressForm} data-testid="add-first-address">
                     Add your first address
                   </Button>
                 </div>
@@ -319,7 +349,7 @@ export default function Checkout() {
                     exit={{ opacity: 0, height: 0 }}
                     className="overflow-hidden"
                   >
-                    <div className="mt-4 rounded-2xl border border-line bg-raised/40 p-4">
+                    <div ref={addressFormRef} data-testid="address-form" className="mt-4 rounded-2xl border border-line bg-raised/40 p-4">
                       <p className="mb-3 flex items-center gap-2 text-sm font-semibold">
                         <MapPin className="h-4 w-4 text-brand" /> New address
                       </p>
