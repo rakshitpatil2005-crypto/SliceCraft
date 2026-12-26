@@ -142,12 +142,15 @@ describe('Login', () => {
     expect(await screen.findByText(/invalid email or password/i)).toBeTruthy();
   });
 
-  it('offers one-tap demo logins for all four roles', () => {
+  it('offers the public customer demo login and, in development, the staff ones', async () => {
     renderWithProviders(<Login />, '/login');
-    expect(screen.getByText(/demo logins/i)).toBeTruthy();
-    for (const role of ['Customer', 'Kitchen', 'Rider', 'Admin']) {
-      expect(screen.getByText(role)).toBeTruthy();
+    // the customer login is public and rendered immediately
+    expect(screen.getByText('Customer')).toBeTruthy();
+    // the dev-only staff buttons arrive from a lazy import (see DemoLogins)
+    for (const role of ['Kitchen', 'Rider', 'Admin']) {
+      expect(await screen.findByText(role)).toBeTruthy();
     }
+    expect(screen.getByText(/development only/i)).toBeTruthy();
   });
 });
 

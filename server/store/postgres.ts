@@ -20,6 +20,7 @@ import type {
   PaymentRecord,
   ReviewRecord,
   SeedInput,
+  SeedOptions,
   StockAdjustment,
   StockLedgerRecord,
   StockRequest,
@@ -187,7 +188,12 @@ export class PostgresStore implements Store {
     );
   }
 
-  async seed(input: SeedInput): Promise<void> {
+  /**
+   * Insert-only by default; `force` refreshes the definitions the seed owns.
+   * See SeedOptions in ./types for exactly which columns each mode may write.
+   */
+  async seed(input: SeedInput, options: SeedOptions = {}): Promise<void> {
+    const force = options.force === true;
     await transaction(async (client) => {
       for (const user of input.users) {
         await client.query(
@@ -196,16 +202,22 @@ export class PostgresStore implements Store {
            ON CONFLICT DO NOTHING`,
           [id(), user.name, user.email.toLowerCase(), user.passwordHash, user.phone ?? null, user.role ?? 'CUSTOMER', user.loyaltyPoints ?? 0],
         );
+        if (!force) continue;
+        // force may rotate a seeded password; role, points and profile stay as they are.
+        await client.query('UPDATE users SET password_hash = $1 WHERE lower(email) = lower($2)', [
+          user.passwordHash,
+          user.email,
+        ]);
       }
       for (const item of input.menuItems) {
         await client.query(
           `INSERT INTO menu_items (id, slug, name, description, category, base_price, image, accent, veg, spicy, tags, available, stock, calories, rating, rating_count)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
-           ON CONFLICT (slug) DO UPDATE SET
+           ON CONFLICT (slug) DO ${force ? 'UPDATE' : 'NOTHING'}${force ? ` SET
              name = EXCLUDED.name, description = EXCLUDED.description, category = EXCLUDED.category,
              base_price = EXCLUDED.base_price, image = EXCLUDED.image, accent = EXCLUDED.accent,
              veg = EXCLUDED.veg, spicy = EXCLUDED.spicy, tags = EXCLUDED.tags,
-             calories = EXCLUDED.calories, rating = EXCLUDED.rating, rating_count = EXCLUDED.rating_count`,
+             calories = EXCLUDED.calories, rating = EXCLUDED.rating, rating_count = EXCLUDED.rating_count` : ''}`,
           [
             id(),
             item.slug,
@@ -230,7 +242,7 @@ export class PostgresStore implements Store {
         await client.query(
           `INSERT INTO toppings (id, name, type, price, stock, available)
            VALUES ($1,$2,$3,$4,$5,$6)
-           ON CONFLICT (name) DO UPDATE SET price = EXCLUDED.price, type = EXCLUDED.type`,
+           ON CONFLICT (name) DO ${force ? 'UPDATE SET price = EXCLUDED.price, type = EXCLUDED.type' : 'NOTHING'}`,
           [id(), topping.name, topping.type, topping.price, topping.stock, topping.available],
         );
       }
@@ -238,8 +250,8 @@ export class PostgresStore implements Store {
         await client.query(
           `INSERT INTO coupons (code, description, type, value, min_subtotal, max_discount, active, expires_at, usage_limit)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-           ON CONFLICT (code) DO UPDATE SET description = EXCLUDED.description, value = EXCLUDED.value,
-             min_subtotal = EXCLUDED.min_subtotal, max_discount = EXCLUDED.max_discount, active = EXCLUDED.active`,
+           ON CONFLICT (code) DO ${force ? `UPDATE SET description = EXCLUDED.description, value = EXCLUDED.value,
+             min_subtotal = EXCLUDED.min_subtotal, max_discount = EXCLUDED.max_discount, active = EXCLUDED.active` : 'NOTHING'}`,
           [
             coupon.code,
             coupon.description,

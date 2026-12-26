@@ -191,4 +191,49 @@ describe.skipIf(!databaseUrl)('postgres persistence', () => {
     const after = await agent.get('/api/menu/farmhouse-supreme').expect(200);
     expect(after.body.item.stock).toBe(item.stock);
   }, 30_000);
+
+  it('re-seeding is idempotent: no duplicate rows and no reverted admin edits', async () => {
+    const seededMenu = await store.listMenuItems();
+    const seededPizza = seededMenu.find((item) => item.slug === 'margherita-classica')!;
+    const seededTopping = (await store.listToppings()).find((entry) => entry.name === 'Extra Mozzarella')!;
+    const userCount = (await store.listUsers()).length;
+
+    await store.updateMenuItem(seededPizza.id, { basePrice: 777, available: false, stock: 5 });
+    await store.updateTopping(seededTopping.id, { price: 111, stock: 6 });
+    await store.updateCoupon('SLICE20', { active: false });
+
+    // what a restart with SEED_ON_START=true does twice
+    await ensureSeeded(store);
+    await ensureSeeded(store);
+
+    let menu = await store.listMenuItems();
+    let topping = (await store.listToppings()).find((entry) => entry.name === 'Extra Mozzarella')!;
+
+    expect(menu.length).toBe(seededMenu.length);
+    expect((await store.listUsers()).length).toBe(userCount);
+    expect(menu.find((item) => item.slug === 'margherita-classica')!.basePrice).toBe(777);
+    expect(menu.find((item) => item.slug === 'margherita-classica')!.available).toBe(false);
+    expect(menu.find((item) => item.slug === 'margherita-classica')!.stock).toBe(5);
+    expect(topping.price).toBe(111);
+    expect(topping.stock).toBe(6);
+    expect((await store.listCoupons()).find((coupon) => coupon.code === 'SLICE20')!.active).toBe(false);
+
+    // the opt-in refresh touches definitions only
+    await ensureSeeded(store, { force: true });
+
+    menu = await store.listMenuItems();
+    topping = (await store.listToppings()).find((entry) => entry.name === 'Extra Mozzarella')!;
+
+    expect(menu.length).toBe(seededMenu.length);
+    expect((await store.listUsers()).length).toBe(userCount);
+    expect(menu.find((item) => item.slug === 'margherita-classica')!.basePrice).toBe(seededPizza.basePrice);
+    expect(menu.find((item) => item.slug === 'margherita-classica')!.available).toBe(false);
+    expect(menu.find((item) => item.slug === 'margherita-classica')!.stock).toBe(5);
+    expect(topping.price).toBe(seededTopping.price);
+    expect(topping.stock).toBe(6);
+    expect((await store.listCoupons()).find((coupon) => coupon.code === 'SLICE20')!.active).toBe(true);
+
+    // leave the fixture as the rest of the suite expects it
+    await store.updateMenuItem(seededPizza.id, { available: true });
+  }, 30_000);
 });

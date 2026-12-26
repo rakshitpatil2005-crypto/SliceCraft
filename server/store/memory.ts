@@ -18,6 +18,7 @@ import type {
   PaymentRecord,
   ReviewRecord,
   SeedInput,
+  SeedOptions,
   StockAdjustment,
   StockLedgerRecord,
   StockRequest,
@@ -68,33 +69,66 @@ export class MemoryStore implements Store {
     this.stockLedger = [];
   }
 
-  async seed(input: SeedInput): Promise<void> {
+  /**
+   * Insert-only by default; `force` refreshes the definitions the seed owns.
+   * See SeedOptions for exactly which columns each mode may write.
+   */
+  async seed(input: SeedInput, options: SeedOptions = {}): Promise<void> {
     const now = new Date();
+    const force = options.force === true;
+
     for (const user of input.users) {
       const existing = this.users.find((candidate) => candidate.email === user.email.toLowerCase());
-      if (existing) continue;
-      this.users.push({
-        id: id(),
-        name: user.name,
-        email: user.email.toLowerCase(),
-        passwordHash: user.passwordHash,
-        phone: user.phone ?? null,
-        role: user.role ?? 'CUSTOMER',
-        loyaltyPoints: user.loyaltyPoints ?? 0,
-        createdAt: now,
-      });
+      if (!existing) {
+        this.users.push({
+          id: id(),
+          name: user.name,
+          email: user.email.toLowerCase(),
+          passwordHash: user.passwordHash,
+          phone: user.phone ?? null,
+          role: user.role ?? 'CUSTOMER',
+          loyaltyPoints: user.loyaltyPoints ?? 0,
+          createdAt: now,
+        });
+        continue;
+      }
+      // force may rotate a seeded password; nothing else about an existing user changes.
+      if (force) existing.passwordHash = user.passwordHash;
     }
+
     for (const item of input.menuItems) {
-      if (this.menuItems.some((candidate) => candidate.slug === item.slug)) continue;
-      this.menuItems.push({ ...clone(item), id: id(), createdAt: now });
+      const existing = this.menuItems.find((candidate) => candidate.slug === item.slug);
+      if (!existing) {
+        this.menuItems.push({ ...clone(item), id: id(), createdAt: now });
+        continue;
+      }
+      if (!force) continue;
+      const { available, stock, id: existingId, createdAt } = existing;
+      Object.assign(existing, clone(item), { id: existingId, createdAt, available, stock });
     }
+
     for (const topping of input.toppings) {
-      if (this.toppings.some((candidate) => candidate.name === topping.name)) continue;
-      this.toppings.push({ ...clone(topping), id: id() });
+      const existing = this.toppings.find((candidate) => candidate.name === topping.name);
+      if (!existing) {
+        this.toppings.push({ ...clone(topping), id: id() });
+        continue;
+      }
+      if (!force) continue;
+      // price/type are catalogue definitions; stock is live state and stays put.
+      existing.price = topping.price;
+      existing.type = topping.type;
     }
+
     for (const coupon of input.coupons) {
-      if (this.coupons.some((candidate) => candidate.code === coupon.code)) continue;
-      this.coupons.push({ ...clone(coupon), usedCount: 0, createdAt: now });
+      const existing = this.coupons.find((candidate) => candidate.code === coupon.code);
+      if (!existing) {
+        this.coupons.push({ ...clone(coupon), usedCount: 0, createdAt: now });
+        continue;
+      }
+      if (!force) continue;
+      // usage count and creation date are live data, not seed definitions.
+      const { usedCount, createdAt } = existing;
+      Object.assign(existing, clone(coupon), { usedCount, createdAt });
     }
   }
 

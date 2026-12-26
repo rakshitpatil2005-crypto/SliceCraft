@@ -13,6 +13,11 @@ import { relativeTime, rupees, statusLabel } from '@/lib/format';
 import { Badge, Button, Input } from '@/components/ui/primitives';
 import { EmptyState, ErrorState, PageLoader } from '@/components/ui/feedback';
 
+/** Development-only credential hint: production staff passwords live in the environment. */
+const SIGN_IN_HINT = import.meta.env.DEV
+  ? 'Sign in with the kitchen account (kitchen@slicecraft.dev / Kitchen1234).'
+  : 'Sign in with a kitchen account. Staff credentials are managed in the deployment environment.';
+
 const COLUMNS: { status: OrderStatus; label: string; action?: { next: OrderStatus; label: string; icon: typeof Flame } }[] = [
   { status: 'PLACED', label: 'New', action: { next: 'CONFIRMED', label: 'Accept', icon: ChefHat } },
   { status: 'CONFIRMED', label: 'Queued', action: { next: 'PREPARING', label: 'Start preparing', icon: Flame } },
@@ -45,7 +50,7 @@ export default function Kitchen() {
         <EmptyState
           icon={<ChefHat className="mx-auto h-9 w-9 text-muted" />}
           title="Kitchen access only"
-          description="Sign in with the kitchen account (kitchen@slicecraft.dev / Kitchen1234)."
+          description={SIGN_IN_HINT}
           action={
             <Link to="/login?next=/kitchen">
               <Button>Sign in</Button>

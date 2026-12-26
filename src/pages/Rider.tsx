@@ -11,6 +11,11 @@ import { relativeTime, rupees } from '@/lib/format';
 import { Badge, Button, Input } from '@/components/ui/primitives';
 import { EmptyState, ErrorState, InlineError, PageLoader } from '@/components/ui/feedback';
 
+/** Development-only credential hint: production staff passwords live in the environment. */
+const SIGN_IN_HINT = import.meta.env.DEV
+  ? 'Sign in with the rider account (rider@slicecraft.dev / Rider1234).'
+  : 'Sign in with a rider account. Staff credentials are managed in the deployment environment.';
+
 export default function Rider() {
   const { data: me } = useMe();
   const user = me?.user ?? null;
@@ -36,7 +41,7 @@ export default function Rider() {
         <EmptyState
           icon={<Bike className="mx-auto h-9 w-9 text-muted" />}
           title="Rider access only"
-          description="Sign in with the rider account (rider@slicecraft.dev / Rider1234)."
+          description={SIGN_IN_HINT}
           action={
             <Link to="/login?next=/rider">
               <Button>Sign in</Button>
